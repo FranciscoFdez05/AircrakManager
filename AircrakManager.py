@@ -25,6 +25,24 @@ def selectAntena():
             interfaces.append(iface)
     return interfaces
 
+def getMonitorIfaces():
+    # Devuelve lista de interfaces en modo monitor según 'iw dev'
+    result = subprocess.run(["iw", "dev"], capture_output=True, text=True)
+    lines = result.stdout.splitlines()
+    monitors = []
+    currentIface = None
+    for line in lines:
+        line = line.strip()
+        if line.startswith("Interface"):
+            currentIface = line.split()[1]
+        elif line.startswith("type") and "monitor" in line and currentIface:
+            monitors.append(currentIface)
+    return monitors
+
+def isMonitorActive():
+    # True si hay al menos una interfaz en modo monitor
+    return len(getMonitorIfaces()) > 0
+
 def startMonitor():
     # Muestra interfaces Wi-Fi, elige una y la pone en modo monitor
     result = subprocess.run(["iwconfig"], capture_output=True, text=True)
@@ -47,21 +65,22 @@ def startMonitor():
     iface = interfaces[int(choice) - 1]
     print(f"Activando modo monitor en {iface} ...")
     subprocess.run(["sudo", "airmon-ng", "start", iface], check=False)
-    monIface = iface + "mon"
-    print(f"Modo monitor debería estar activo ahora ({monIface})")
+    # Airmon-ng suele crear iface+mon, pero comprobamos de verdad:
+    monitorsBefore = set(getMonitorIfaces())
+    time.sleep(0.5)
+    monitorsAfter = set(getMonitorIfaces())
+    newMonitors = list(monitorsAfter - monitorsBefore)
+    monIface = newMonitors[0] if newMonitors else (iface + "mon" if (iface + "mon") in monitorsAfter else None)
+
+    if monIface:
+        print(f"Modo monitor activo ({monIface})")
+    else:
+        print("No se pudo verificar que el modo monitor esté activo.")
     return monIface
 
 def stopMonitor():
     # Muestra interfaces en modo monitor, elige una y la devuelve a modo normal
-    result = subprocess.run(["iw", "dev"], capture_output=True, text=True)
-    lines = result.stdout.splitlines()
-    monitors = []
-    currentIface = None
-    for line in lines:
-        if "Interface" in line:
-            currentIface = line.split()[1]
-        if "type" in line and "monitor" in line and currentIface:
-            monitors.append(currentIface)
+    monitors = getMonitorIfaces()
 
     if not monitors:
         print("No hay interfaces en modo monitor.")
@@ -79,7 +98,6 @@ def stopMonitor():
     iface = monitors[int(choice) - 1]
     print(f"Desactivando {iface} ...")
     subprocess.run(["sudo", "airmon-ng", "stop", iface], check=False)
-    # Puede no existir NetworkManager en algunos sistemas; no fallar si ocurre
     subprocess.run(["sudo", "service", "NetworkManager", "restart"], check=False)
     print("Monitor desactivado.")
     return iface
@@ -88,6 +106,9 @@ def main():
     # Si quieres forzar solo Linux, descomenta este bloque
     # if not osCheck():
     #     sys.exit(1)
+
+    global modoMonitor
+    modoMonitor = isMonitorActive()
 
     while True:
         print("""\033[92m
@@ -103,15 +124,29 @@ def main():
 ██╔████╔██║███████║██╔██╗ ██║███████║██║  ███╗█████╗  ██████╔╝
 ██║╚██╔╝██║██╔══██║██║╚██╗██║██╔══██║██║   ██║██╔══╝  ██╔══██╗
 ██║ ╚═╝ ██║██║  ██║██║ ╚████║██║  ██║╚██████╔╝███████╗██║  ██║
-╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝                                                                 
-       github page : https://github.com/FARLOPITEC \033[0m             
+╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚══════╝╚═╝  ╚═╝                                                                 
+       github page : https://github.com/FranciscoFdez05 \033[0m             
         """)
+        
+        modoMonitor = isMonitorActive()
+        if modoMonitor == True:
+            print("El modo monitor esta activado")
+        elif modoMonitor == False:
+            print("El modo monitor esta desactivado")
+            
         print("1. Activar modo monitor")
+        print("2. Desactivar modo monitor")
         print("5. Exit")
         option = input("--> ").strip()
 
         if option == "1":
-            startMonitor()
+            monIface = startMonitor()
+            modoMonitor = bool(monIface and isMonitorActive())
+            input("Pulsa ENTER para continuar...")
+            clearScreen()
+        elif option == "2":
+            stopped = stopMonitor()
+            modoMonitor = isMonitorActive() if stopped is None else False
             input("Pulsa ENTER para continuar...")
             clearScreen()
         elif option == "5":
