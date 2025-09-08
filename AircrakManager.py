@@ -14,17 +14,6 @@ def osCheck():
         print("Only valid for Linux")
     return isLinux
 
-def selectAntena():
-    # Devuelve lista de interfaces Wi-Fi detectadas por iwconfig
-    result = subprocess.run(["iwconfig"], capture_output=True, text=True)
-    lines = result.stdout.splitlines()
-    interfaces = []
-    for line in lines:
-        if "IEEE 802.11" in line:
-            iface = line.split()[0]
-            interfaces.append(iface)
-    return interfaces
-
 def getMonitorIfaces():
     # Devuelve lista de interfaces en modo monitor según 'iw dev'
     result = subprocess.run(["iw", "dev"], capture_output=True, text=True)
@@ -40,11 +29,13 @@ def getMonitorIfaces():
     return monitors
 
 def isMonitorActive():
-    # True si hay al menos una interfaz en modo monitor
-    return len(getMonitorIfaces()) > 0
+    # Devuelve True si 'iw dev' muestra alguna interfaz type monitor
+    result = subprocess.run(["iw", "dev"], capture_output=True, text=True)
+    return any(line.strip().startswith("type") and "monitor" in line for line in result.stdout.splitlines())
+
 
 def startMonitor():
-    # Muestra interfaces Wi-Fi, elige una y la pone en modo monitor
+    # Lista interfaces Wi-Fi (managed) con iwconfig
     result = subprocess.run(["iwconfig"], capture_output=True, text=True)
     lines = result.stdout.splitlines()
     interfaces = [line.split()[0] for line in lines if "IEEE 802.11" in line]
@@ -62,26 +53,62 @@ def startMonitor():
         print("Opción inválida.")
         return None
 
-    iface = interfaces[int(choice) - 1]
-    print(f"Activando modo monitor en {iface} ...")
-    subprocess.run(["sudo", "airmon-ng", "start", iface], check=False)
-    # Airmon-ng suele crear iface+mon, pero comprobamos de verdad:
-    monitorsBefore = set(getMonitorIfaces())
-    time.sleep(0.5)
-    monitorsAfter = set(getMonitorIfaces())
-    newMonitors = list(monitorsAfter - monitorsBefore)
-    monIface = newMonitors[0] if newMonitors else (iface + "mon" if (iface + "mon") in monitorsAfter else None)
+    selectedIface = interfaces[int(choice) - 1]
+    print(f"Activando modo monitor en {selectedIface} ...")
+    subprocess.run(["sudo", "airmon-ng", "start", selectedIface], check=False)
+
+    # Intentar detectar la interfaz monitor
+    # Estrategia: reintentos leyendo 'iw dev' y buscando type monitor
+    def listMonitorIfaces():
+        r = subprocess.run(["iw", "dev"], capture_output=True, text=True)
+        mons = []
+        cur = None
+        for ln in r.stdout.splitlines():
+            ln = ln.strip()
+            if ln.startswith("Interface"):
+                cur = ln.split()[1]
+            elif ln.startswith("type") and "monitor" in ln and cur:
+                mons.append(cur)
+        return mons
+
+    maxAttempts = 6
+    monIface = None
+    for _ in range(maxAttempts):
+        time.sleep(0.8)
+        monitors = listMonitorIfaces()
+        # Preferimos la convención "<iface>mon" si existe
+        if f"{selectedIface}mon" in monitors:
+            monIface = f"{selectedIface}mon"
+            break
+        # Si no, tomamos la primera monitor nueva que aparezca
+        if monitors:
+            # En muchos casos solo habrá una
+            monIface = monitors[0]
+            break
 
     if monIface:
         print(f"Modo monitor activo ({monIface})")
     else:
-        print("No se pudo verificar que el modo monitor esté activo.")
+        print("No se pudo verificar que el modo monitor esté activo. Revisa permisos/driver/airmon-ng.")
+
     return monIface
 
-def stopMonitor():
-    # Muestra interfaces en modo monitor, elige una y la devuelve a modo normal
-    monitors = getMonitorIfaces()
 
+def stopMonitor():
+    # Enumerar interfaces monitor sin getMonitorIfaces()
+    def listMonitorIfaces():
+        r = subprocess.run(["iw", "dev"], capture_output=True, text=True)
+        mons = []
+        cur = None
+        for ln in r.stdout.splitlines():
+            ln = ln.strip()
+            if ln.startswith("Interface"):
+                cur = ln.split()[1]
+            elif ln.startswith("type") and "monitor" in ln and cur:
+                mons.append(cur)
+        return mons
+
+    monitors = listMonitorIfaces()
     if not monitors:
         print("No hay interfaces en modo monitor.")
         return None
@@ -102,16 +129,17 @@ def stopMonitor():
     print("Monitor desactivado.")
     return iface
 
+
 def main():
-    # Si quieres forzar solo Linux, descomenta este bloque
-    # if not osCheck():
-    #     sys.exit(1)
+
+    if not osCheck():
+        sys.exit(1)
 
     global modoMonitor
     modoMonitor = isMonitorActive()
 
     while True:
-        print("""\033[92m
+        print("""\033[91m
  █████╗ ██╗██████╗  ██████╗██████╗  █████╗  ██████╗██╗  ██╗   
 ██╔══██╗██║██╔══██╗██╔════╝██╔══██╗██╔══██╗██╔════╝██║ ██╔╝   
 ███████║██║██████╔╝██║     ██████╔╝███████║██║     █████╔╝    
