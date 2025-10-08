@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from utilitis.activeDisable import *
+from utilitis.showNetworks import *
 from config.logEvent import *
 
 
@@ -77,8 +78,27 @@ def main():
             input("Pulsa ENTER para continuar...")
             clearScreen()
             
-            
-            
+        elif option == "3":
+            modoMonitor = isMonitorActive()
+            if modoMonitor == True:
+                showNetworks()
+                logEvent("Mostrando redes")
+                input("Pulsa ENTER para continuar...")
+                clearScreen() 
+            elif modoMonitor == False:
+                print("El modo monitor esta desactivado")
+                active3 = input("Desea activar el modo monitor s/n: ").strip().lower()
+                if active3 in ("s", "y"):
+                    startMonitor()
+                    logEvent("Modo monitor activado")                   
+                    showNetworks()
+                    logEvent("Mostrando redes")
+                    input("Pulsa ENTER para continuar...")
+                    clearScreen() 
+                else:
+                    pass
+
+
         elif option == "5":
             print("Exiting...")
             try:
