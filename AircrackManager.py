@@ -5,8 +5,10 @@ import subprocess
 import time
 import platform
 import sys
+from pathlib import Path
 
 from utilitis.activeDisable import *
+from config.logEvent import *
 
 
 def clearScreen():
@@ -62,10 +64,12 @@ def main():
         option = input("--> ").strip()
 
         if option == "1":
+            
             monIface = startMonitor()
             modoMonitor = bool(monIface and isMonitorActive())
             input("Pulsa ENTER para continuar...")
             clearScreen()
+            
             
         elif option == "2":
             stopped = stopMonitor()
@@ -93,6 +97,7 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print("\nUser interruption. Exiting...")
+        logEvent("User interruption.")
         try:
             stopMonitor()
         except Exception:
@@ -101,6 +106,7 @@ if __name__ == "__main__":
         clearScreen()
     except Exception as e:
         print(f"Error: {e}")
+        logEvent(f"Error: {e}")
         try:
             stopMonitor()
         except Exception:
