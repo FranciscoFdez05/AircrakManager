@@ -100,14 +100,26 @@ def main():
 
 
         elif option == "5":
-            print("Exiting...")
-            try:
-                stopMonitor()
-            except Exception:
-                pass
-            time.sleep(1)
-            clearScreen()
-            break
+            activeExit = input("Desea desactivar el modo monitor s/n: ").strip().lower()
+            if activeExit in ("s", "y"):
+                print("Exiting...")
+                try:
+                    stopMonitor()
+                except Exception:
+                    pass
+                time.sleep(1)
+                clearScreen()
+                break
+            
+            elif activeExit == "n":
+                print("Exiting...")
+                time.sleep(1)
+                clearScreen()
+                break
+            
+            else: 
+                input("Invalid option. (Press ENTER to continue)")
+                clearScreen()
         else:
             input("Invalid option. (Press ENTER to continue)")
             clearScreen()
