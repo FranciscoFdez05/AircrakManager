@@ -56,14 +56,17 @@ def main():
             print("El modo monitor esta activado")
         elif modoMonitor == False:
             print("El modo monitor esta desactivado")
-            
+        """    
         print("1. Activar modo monitor")
         print("2. Desactivar modo monitor")
-        print("3. Mostrar redes")
-        print("4. Explorar redes")
+        """
+        
+        print("1. Mostrar redes")
+        print("2. Explorar redes")
         print("5. Exit")
         option = input("--> ").strip()
-
+        
+        """
         if option == "1":
             
             monIface = startMonitor()
@@ -77,8 +80,9 @@ def main():
             modoMonitor = isMonitorActive() if stopped is None else False
             input("Pulsa ENTER para continuar...")
             clearScreen()
-            
-        elif option == "3":
+         """   
+         
+        if option == "1":
             modoMonitor = isMonitorActive()
             if modoMonitor == True:
                 showNetworks()
@@ -97,6 +101,9 @@ def main():
                     clearScreen() 
                 else:
                     pass
+                
+        elif option == "2":
+            pass
 
 
         elif option == "5":
