@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 
 import os
 import subprocess
@@ -80,7 +81,7 @@ def main():
             modoMonitor = isMonitorActive() if stopped is None else False
             input("Pulsa ENTER para continuar...")
             clearScreen()
-         """   
+        """   
          
         if option == "1":
             modoMonitor = isMonitorActive()
