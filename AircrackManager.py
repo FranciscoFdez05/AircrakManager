@@ -18,7 +18,7 @@ def clearScreen():
     os.system("cls" if os.name == "nt" else "clear")
 
 def check_sudo():
-    """Comprueba si el script tiene privilegios de root, si no, los solicita."""
+    # Comprueba si el script tiene privilegios de root, si no, los solicita.
     if os.geteuid() != 0:
         print("\033[93m[!] Este script requiere privilegios de superusuario.\033[0m")
         # Re-ejecuta el script actual con sudo
@@ -78,8 +78,10 @@ def main():
         print("1. Activar modo monitor")
         print("2. Desactivar modo monitor (Managed)")
         print("3. Mostrar redes (Visual)")
+        print("-------------")
         print("4. Explorar redes (Seleccionar objetivo)")
         print("5. Ver usuarios de la red")
+        print("-------------")
 
         option = input("\n--> ").strip()
         
@@ -149,6 +151,14 @@ def main():
         else:
             print("Opción no válida.")
             time.sleep(1)
+
+
+
+
+
+
+
+
 
 if __name__ == "__main__":
     try:

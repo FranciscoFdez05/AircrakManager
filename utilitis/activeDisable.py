@@ -3,8 +3,8 @@ import subprocess
 from pathlib import Path
 from config.logEvent import logEvent
 
-stateFile = Path(__file__).resolve().parent.parent / "config" / "monitorIface.txt"
-regFile = Path(__file__).resolve().parent.parent / "config" / "regulatoryPrev.txt"
+baseDir = Path(__file__).resolve().parent.parent
+stateFile = baseDir / "config" / "monitorIface.txt"
 
 def saveMonitorIface(ifaceName):
     stateFile.parent.mkdir(parents=True, exist_ok=True)
@@ -14,42 +14,68 @@ def loadMonitorIface():
     return stateFile.read_text().strip() if stateFile.exists() else None
 
 def getMonitorIfaces():
-
     res = subprocess.run(["iw", "dev"], capture_output=True, text=True)
-    ifaces, currentIface = [], None
-    for raw in res.stdout.splitlines():
-        line = raw.strip()
+    ifaces = []
+    currentIface = None
+
+    for rawLine in res.stdout.splitlines():
+        line = rawLine.strip()
         if line.startswith("Interface"):
             currentIface = line.split()[1]
         elif line.startswith("type") and currentIface:
             ifaces.append((currentIface, line.split()[1]))
             currentIface = None
+
     return ifaces
 
 def isMonitorActive():
-    return any(tipo == "monitor" for _, tipo in getMonitorIfaces())
+    iface = loadMonitorIface()
+    if not iface:
+        return False
+
+    for name, ifaceType in getMonitorIfaces():
+        if name == iface and ifaceType == "monitor":
+            return True
+
+    return False
 
 def startMonitor():
-    print("Seleciona una interfaz de red:")
+    print("Selecciona una interfaz de red:")
     ifaces = getMonitorIfaces()
-    if not ifaces: return
-    for i, (iface, tipo) in enumerate(ifaces):
-        print(f"[{i}] {iface} ({tipo})")
+    if not ifaces:
+        print("No se detectaron interfaces.")
+        return
+
+    for i, (iface, ifaceType) in enumerate(ifaces):
+        print(f"[{i}] {iface} ({ifaceType})")
+
     sel = input("Selecciona interfaz (número): ").strip()
-    if not sel.isdigit() or int(sel) >= len(ifaces): return
+    if not sel.isdigit() or int(sel) >= len(ifaces):
+        print("Selección inválida.")
+        return
+
     ifaceName = ifaces[int(sel)][0]
-    
+
     subprocess.run(["ip", "link", "set", ifaceName, "down"])
     subprocess.run(["iw", "dev", ifaceName, "set", "type", "monitor"])
     subprocess.run(["ip", "link", "set", ifaceName, "up"])
+
     saveMonitorIface(ifaceName)
+    logEvent(f"Interfaz {ifaceName} activada en modo monitor")
     print(f"{ifaceName} en modo monitor.")
 
 def stopMonitor():
     iface = loadMonitorIface()
-    if not iface: return
+    if not iface:
+        print("No hay interfaz registrada.")
+        return
+
     subprocess.run(["ip", "link", "set", iface, "down"])
     subprocess.run(["iw", "dev", iface, "set", "type", "managed"])
     subprocess.run(["ip", "link", "set", iface, "up"])
-    if stateFile.exists(): stateFile.unlink()
+
+    if stateFile.exists():
+        stateFile.unlink()
+
+    logEvent(f"Interfaz {iface} devuelta a managed")
     print(f"{iface} desactivado.")
