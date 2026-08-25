@@ -2,23 +2,53 @@
 # -*- coding: utf-8 -*-
 
 import os
-import subprocess
 import time
 import platform
 import sys
-from pathlib import Path
 
 # Importaciones modulos
-from utilitis.activeDisable import *
+from utilitis.activeDisable import (
+    loadMonitorIface,
+    isMonitorActive,
+    startMonitor,
+    stopMonitor,
+)
 from utilitis.showNetworks import showNetworks, exploreNetworks
-from utilitis.showClients import showClients  
+from utilitis.showClients import showClients
+from utilitis.attacks import (
+    deauthNetwork,
+    deauthClient,
+    captureHandshake,
+    capturePMKID,
+)
+from utilitis.wps import scanWPS, attackWPS
+from utilitis.wep import attackWEP
+from utilitis.eviltwin import evilTwin
+from utilitis.dos import stressMenu
+from utilitis.crack import crackCapture
+from utilitis.capturesMgr import manageCaptures
+from utilitis.common import showDependencyPanel, testInjection
 from config.logEvent import logEvent
+
+# Opciones que exigen tener un objetivo seleccionado y el modo monitor activo.
+def requireTarget(target_nw):
+    if not target_nw:
+        print("\033[91m[!] Primero debes seleccionar una red (Opción 4).\033[0m")
+        time.sleep(2)
+        return False
+    if not isMonitorActive():
+        print("\033[91m[!] El modo monitor debe estar activado.\033[0m")
+        time.sleep(2)
+        return False
+    return True
 
 def clearScreen():
     os.system("cls" if os.name == "nt" else "clear")
 
 def check_sudo():
     # Comprueba si el script tiene privilegios de root, si no, los solicita.
+    if not hasattr(os, "geteuid"):
+        return
     if os.geteuid() != 0:
         print("\033[93m[!] Este script requiere privilegios de superusuario.\033[0m")
         # Re-ejecuta el script actual con sudo
@@ -32,11 +62,12 @@ def osCheck():
     return isLinux
 
 def main():
-    # Pedir sudo al inicio
-    check_sudo()
-    
+    # Verificar el sistema operativo antes de solicitar privilegios.
     if not osCheck():
         sys.exit(1)
+
+    # Pedir sudo al inicio
+    check_sudo()
 
     target_nw = None # Variable para guardar la red seleccionada
 
@@ -81,6 +112,23 @@ def main():
         print("-------------")
         print("4. Explorar redes (Seleccionar objetivo)")
         print("5. Ver usuarios de la red")
+        print("\033[90m--- ATAQUES A LA RED (requieren objetivo) ---\033[0m")
+        print("6. Capturar handshake WPA/WPA2 (deauth + captura)")
+        print("7. Ataque PMKID (sin clientes)")
+        print("8. Deautenticación masiva (broadcast)")
+        print("9. Ataque WPS (Pixie-Dust / bruteforce)")
+        print("10. Ataque WEP (fake auth + ARP replay)")
+        print("11. Evil Twin / AP falso (portal cautivo o NAT)")
+        print("\033[90m--- ATAQUE A CLIENTE ---\033[0m")
+        print("12. Deautenticar cliente específico")
+        print("\033[90m--- RECONOCIMIENTO / CRACKING ---\033[0m")
+        print("13. Escanear redes con WPS (wash)")
+        print("14. Crackear captura (aircrack-ng / hashcat)")
+        print("\033[90m--- UTILIDADES ---\033[0m")
+        print("15. Pruebas de estres (mdk4)")
+        print("16. Gestionar capturas")
+        print("17. Estado de dependencias")
+        print("18. Test de inyección de la interfaz")
         print("-------------")
 
         option = input("\n--> ").strip()
@@ -147,6 +195,64 @@ def main():
             else:
                 logEvent(f"Viendo usuarios de la red {target_nw['essid']}")
                 showClients(target_nw) # <-- Llamada al nuevo módulo
+
+        elif option == "6":
+            if requireTarget(target_nw):
+                captureHandshake(target_nw)
+
+        elif option == "7":
+            if requireTarget(target_nw):
+                capturePMKID(target_nw)
+
+        elif option == "8":
+            if requireTarget(target_nw):
+                deauthNetwork(target_nw)
+
+        elif option == "9":
+            if requireTarget(target_nw):
+                attackWPS(target_nw)
+
+        elif option == "10":
+            if requireTarget(target_nw):
+                attackWEP(target_nw)
+
+        elif option == "11":
+            if requireTarget(target_nw):
+                evilTwin(target_nw)
+
+        elif option == "12":
+            if requireTarget(target_nw):
+                deauthClient(target_nw)
+
+        elif option == "13":
+            if isMonitorActive():
+                scanWPS()
+            else:
+                print("\033[91m[!] Activa el modo monitor primero.\033[0m")
+                time.sleep(2)
+
+        elif option == "14":
+            crackCapture()
+            input("\nPresiona ENTER para continuar...")
+
+        elif option == "15":
+            stressMenu(target_nw)
+
+        elif option == "16":
+            manageCaptures()
+
+        elif option == "17":
+            showDependencyPanel()
+            input("\nPresiona ENTER para continuar...")
+
+        elif option == "18":
+            iface = loadMonitorIface()
+            if iface:
+                testInjection(iface)
+                input("\nPresiona ENTER para continuar...")
+            else:
+                print("\033[91m[!] Activa el modo monitor primero.\033[0m")
+                time.sleep(2)
 
         else:
             print("Opción no válida.")

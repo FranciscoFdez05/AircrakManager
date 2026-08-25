@@ -1,0 +1,19 @@
+# AircrackManager no depende de paquetes de PyPI: usa solo la biblioteca
+# estandar de Python 3.
+#
+# Dependencias del SISTEMA (deben estar instaladas y en el PATH):
+#   - aircrack-ng (proporciona airodump-ng, aireplay-ng, aircrack-ng, wash)
+#   - iw
+#   - iproute2 (proporciona ip)
+#   - hcxdumptool + hcxtools (ataque PMKID y export a hashcat 22000)
+#   - reaver / bully (ataques WPS)
+#   - hostapd + dnsmasq (Evil Twin / AP falso)
+#   - mdk4 (pruebas de estres)
+#   - macchanger (MAC aleatoria)
+#   - hashcat (cracking por GPU)
+#   - Un emulador de terminal: gnome-terminal, mate-terminal,
+#     xfce4-terminal o x-terminal-emulator
+#
+# En Debian/Ubuntu/Kali:
+#   sudo apt install aircrack-ng iw iproute2 hcxdumptool hcxtools \
+#                    reaver bully hostapd dnsmasq mdk4 macchanger hashcat

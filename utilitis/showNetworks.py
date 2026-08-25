@@ -1,29 +1,11 @@
 #!/usr/bin/env python3
-import subprocess
-import shutil
 import os
 import csv
 import time
 from pathlib import Path
 from collections import Counter
 from utilitis.activeDisable import loadMonitorIface
-
-terminalCandidates = [
-    "x-terminal-emulator",
-    "mate-terminal",
-    "gnome-terminal",
-    "xfce4-terminal"
-]
-
-def getTerminal():
-    return next((t for t in terminalCandidates if shutil.which(t)), None)
-
-def buildTerminalCmd(title, innerCmd):
-    return (
-        f"printf '\\033]0;{title}\\007'; "
-        "printf '\\033[8;30;100t'; "
-        f"{innerCmd}"
-    )
+from utilitis.terminal import launchInTerminal
 
 def showNetworks():
     iface = loadMonitorIface()
@@ -31,19 +13,10 @@ def showNetworks():
         print("No hay interfaz en modo monitor.")
         return
 
-    terminal = getTerminal()
-    if not terminal:
-        print("No se encontró un terminal compatible.")
-        return
-
-    cmd = buildTerminalCmd(
+    launchInTerminal(
         "Mostrar redes",
-        f"airodump-ng {iface}"
-    )
-
-    subprocess.Popen(
-        [terminal, "-e", "bash", "-c", f"{cmd}; exec bash"],
-        start_new_session=True
+        f"airodump-ng {iface}",
+        keepOpen=True,
     )
 
 def exploreNetworks():
@@ -60,20 +33,12 @@ def exploreNetworks():
         except Exception:
             pass
 
-    terminal = getTerminal()
-    if not terminal:
-        print("No se encontró un terminal compatible.")
-        return None
-
-    cmd = buildTerminalCmd(
+    process = launchInTerminal(
         "Explorar redes",
-        f"airodump-ng --write {outputBase} --output-format csv {iface}"
+        f"airodump-ng --write {outputBase} --output-format csv {iface}",
     )
-
-    process = subprocess.Popen(
-        [terminal, "-e", "bash", "-c", cmd],
-        start_new_session=True
-    )
+    if not process:
+        return None
 
     input("Pulsa ENTER cuando veas tu objetivo...")
     process.terminate()

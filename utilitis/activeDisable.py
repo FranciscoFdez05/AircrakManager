@@ -1,10 +1,27 @@
 #!/usr/bin/env python3
+import shutil
 import subprocess
 from pathlib import Path
 from config.logEvent import logEvent
 
 baseDir = Path(__file__).resolve().parent.parent
 stateFile = baseDir / "config" / "monitorIface.txt"
+
+
+def randomizeMac(ifaceName):
+    """Asigna una MAC aleatoria a la interfaz (requiere macchanger). Debe
+    llamarse con la interfaz caida (link down)."""
+    if not shutil.which("macchanger"):
+        print("[!] macchanger no esta instalado; se omite la randomizacion.")
+        return
+    res = subprocess.run(
+        ["macchanger", "-r", ifaceName],
+        capture_output=True, text=True,
+    )
+    for line in res.stdout.splitlines():
+        if "New MAC" in line:
+            print(f"    {line.strip()}")
+    logEvent(f"MAC randomizada en {ifaceName}")
 
 def saveMonitorIface(ifaceName):
     stateFile.parent.mkdir(parents=True, exist_ok=True)
@@ -57,6 +74,12 @@ def startMonitor():
     ifaceName = ifaces[int(sel)][0]
 
     subprocess.run(["ip", "link", "set", ifaceName, "down"])
+
+    if shutil.which("macchanger"):
+        rnd = input("¿Randomizar la MAC de la interfaz? (s/n): ").strip().lower()
+        if rnd in ("s", "y"):
+            randomizeMac(ifaceName)
+
     subprocess.run(["iw", "dev", ifaceName, "set", "type", "monitor"])
     subprocess.run(["ip", "link", "set", ifaceName, "up"])
 
