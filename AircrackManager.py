@@ -27,21 +27,25 @@ from utilitis.eviltwin import evilTwin
 from utilitis.dos import stressMenu
 from utilitis.crack import crackCapture
 from utilitis.capturesMgr import manageCaptures
-from utilitis.common import showDependencyPanel, testInjection
+from utilitis.common import (
+    showDependencyPanel,
+    startupDependencyCheck,
+    testInjection,
+    announce,
+)
 from config.logEvent import logEvent
 
 # Opciones que exigen tener un objetivo seleccionado y el modo monitor activo.
 def requireTarget(target_nw):
     if not target_nw:
-        print("\033[91m[!] Primero debes seleccionar una red (Opción 4).\033[0m")
+        announce("Primero debes seleccionar una red (Opcion 4).", level="WARN")
         time.sleep(2)
         return False
     if not isMonitorActive():
-        print("\033[91m[!] El modo monitor debe estar activado.\033[0m")
+        announce("El modo monitor debe estar activado.", level="WARN")
         time.sleep(2)
         return False
     return True
-
 def clearScreen():
     os.system("cls" if os.name == "nt" else "clear")
 
@@ -68,6 +72,12 @@ def main():
 
     # Pedir sudo al inicio
     check_sudo()
+
+    # Chequeo de dependencias al arrancar (tipo airgeddon).
+    try:
+        startupDependencyCheck(interactive=True)
+    except Exception:
+        pass
 
     target_nw = None # Variable para guardar la red seleccionada
 
@@ -165,7 +175,7 @@ def main():
                 logEvent("Mostrando redes - Terminal externa")
                 input("\nPresiona ENTER para volver al menú...")
             else:
-                print("\033[91m[!] El modo monitor esta desactivado.\033[0m")
+                announce("El modo monitor esta desactivado.", level="WARN")
                 active = input("¿Deseas activarlo ahora? (s/n): ").lower()
                 if active in ("s", "y"):
                     startMonitor()
@@ -182,19 +192,13 @@ def main():
                     logEvent(f"Objetivo seleccionado: {target['essid']}")
                     input("\nObjetivo fijado correctamente. Presiona ENTER...")
             else:
-                print("\033[91m[!] Activa el modo monitor primero.\033[0m")
+                announce("Activa el modo monitor primero.", level="WARN")
                 time.sleep(2)
 
         elif option == "5":
-            if not target_nw:
-                print("\033[91m[!] Primero debes seleccionar una red (Opción 4).\033[0m")
-                time.sleep(2)
-            elif not isMonitorActive():
-                print("\033[91m[!] El modo monitor debe estar activado.\033[0m")
-                time.sleep(2)
-            else:
+            if requireTarget(target_nw):
                 logEvent(f"Viendo usuarios de la red {target_nw['essid']}")
-                showClients(target_nw) # <-- Llamada al nuevo módulo
+                showClients(target_nw) # <-- Llamada al nuevo mÃ³dulo
 
         elif option == "6":
             if requireTarget(target_nw):
@@ -228,7 +232,7 @@ def main():
             if isMonitorActive():
                 scanWPS()
             else:
-                print("\033[91m[!] Activa el modo monitor primero.\033[0m")
+                announce("Activa el modo monitor primero.", level="WARN")
                 time.sleep(2)
 
         elif option == "14":
@@ -251,7 +255,7 @@ def main():
                 testInjection(iface)
                 input("\nPresiona ENTER para continuar...")
             else:
-                print("\033[91m[!] Activa el modo monitor primero.\033[0m")
+                announce("Activa el modo monitor primero.", level="WARN")
                 time.sleep(2)
 
         else:
@@ -272,3 +276,4 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\nInterrupción del usuario. Saliendo...")
         sys.exit(0)
+

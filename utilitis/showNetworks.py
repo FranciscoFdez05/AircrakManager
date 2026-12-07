@@ -1,91 +1,238 @@
 #!/usr/bin/env python3
-import os
+
 import csv
+import os
+import signal
+import subprocess
+import tempfile
 import time
-from pathlib import Path
 from collections import Counter
+from pathlib import Path
+
 from utilitis.activeDisable import loadMonitorIface
+from utilitis.common import announce, requireTools, terminalAvailable
 from utilitis.terminal import launchInTerminal
+
 
 def showNetworks():
     iface = loadMonitorIface()
     if not iface:
-        print("No hay interfaz en modo monitor.")
+        announce("No hay interfaz en modo monitor.", level="WARN")
         return
 
-    launchInTerminal(
+    if not requireTools("airodump-ng"):
+        return
+
+    proc = launchInTerminal(
         "Mostrar redes",
         f"airodump-ng {iface}",
         keepOpen=True,
     )
+    if proc:
+        return
+
+    # Fallback: sin terminal grafico, ejecutamos en la consola actual.
+    announce(
+        "No se pudo abrir terminal externo. Escaneando en esta consola (Ctrl+C para parar)...",
+        level="WARN",
+    )
+    try:
+        subprocess.run(["airodump-ng", iface])
+    except KeyboardInterrupt:
+        pass
+
+
+def _waitForFile(path: str, timeout: float = 6.0) -> bool:
+    start = time.time()
+    while (time.time() - start) < timeout:
+        try:
+            if os.path.exists(path) and os.path.getsize(path) > 0:
+                return True
+        except Exception:
+            pass
+        time.sleep(0.2)
+    return False
+
+
+def _hasGui() -> bool:
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _runTimedAirodump(outputBase: str, iface: str, seconds: int = 15):
+    """Ejecuta airodump-ng durante N segundos sin terminal externo."""
+    cmd = [
+        "airodump-ng",
+        "--write-interval",
+        "1",
+        "--write",
+        outputBase,
+        "--output-format",
+        "csv",
+        iface,
+    ]
+    announce(f"Escaneando {seconds}s...", level="INFO", say=False)
+
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as e:
+        announce(f"No se pudo iniciar airodump-ng: {e}", level="ERROR")
+        return
+
+    try:
+        for left in range(seconds, 0, -1):
+            print(f"  ... {left:>2}s", end="\r", flush=True)
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+
+    try:
+        proc.send_signal(signal.SIGINT)
+    except Exception:
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
+    try:
+        proc.wait(timeout=5)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _idx(header, name: str) -> int:
+    name = name.lower()
+    for i, col in enumerate(header):
+        if col.strip().lower() == name:
+            return i
+    return -1
+
+
+def _parseAirodumpCsv(csvFile: str):
+    networks = []
+    clientsCount = Counter()
+
+    try:
+        with open(csvFile, "r", errors="ignore") as f:
+            rows = list(csv.reader(f))
+    except Exception as e:
+        announce(f"No se pudo leer el CSV: {e}", level="ERROR")
+        return [], Counter()
+
+    # Partimos en secciones por la cabecera "Station MAC" (airodump-ng).
+    section = "aps"
+    apHeader = None
+    stHeader = None
+
+    for row in rows:
+        if not row:
+            continue
+
+        first = (row[0] or "").strip().lower()
+        if first == "station mac":
+            section = "stations"
+            stHeader = [c.strip() for c in row]
+            continue
+
+        if section == "aps":
+            if first == "bssid":
+                apHeader = [c.strip() for c in row]
+                continue
+            if not apHeader:
+                continue
+
+            bssidIdx = _idx(apHeader, "bssid")
+            chIdx = _idx(apHeader, "channel")
+            pwrIdx = _idx(apHeader, "power")
+            essidIdx = _idx(apHeader, "essid")
+            if min(bssidIdx, chIdx, pwrIdx, essidIdx) < 0:
+                continue
+            if len(row) <= max(bssidIdx, chIdx, pwrIdx, essidIdx):
+                continue
+
+            bssid = row[bssidIdx].strip()
+            if not bssid or bssid.lower() == "(not associated)":
+                continue
+
+            networks.append(
+                {
+                    "bssid": bssid,
+                    "ch": row[chIdx].strip(),
+                    "pwr": row[pwrIdx].strip(),
+                    "essid": row[essidIdx].strip() or "(Red Oculta)",
+                }
+            )
+
+        else:
+            if not stHeader:
+                continue
+            bssidIdx = _idx(stHeader, "bssid")
+            if bssidIdx < 0 or len(row) <= bssidIdx:
+                continue
+            bssid = row[bssidIdx].strip()
+            if bssid and bssid != "(not associated)":
+                clientsCount[bssid] += 1
+
+    # Filtramos redes sin BSSID valido (a veces salen lineas raras si el CSV esta a medias).
+    networks = [n for n in networks if n.get("bssid")]
+    return networks, clientsCount
+
 
 def exploreNetworks():
     iface = loadMonitorIface()
     if not iface:
-        print("No hay interfaz en modo monitor.")
+        announce("No hay interfaz en modo monitor.", level="WARN")
         return None
 
-    outputBase = "/tmp/scan_result"
+    if not requireTools("airodump-ng"):
+        return None
 
-    for f in Path("/tmp").glob("scan_result*"):
+    tmpDir = tempfile.gettempdir()
+    outputBase = os.path.join(tmpDir, "scan_result")
+
+    for f in Path(tmpDir).glob("scan_result*"):
         try:
             os.remove(f)
         except Exception:
             pass
 
-    process = launchInTerminal(
-        "Explorar redes",
-        f"airodump-ng --write {outputBase} --output-format csv {iface}",
-    )
-    if not process:
-        return None
+    # Si hay GUI + terminal, usamos el modo "visual".
+    proc = None
+    if _hasGui() and terminalAvailable():
+        cmd = f"airodump-ng --write {outputBase} --output-format csv {iface}"
+        proc = launchInTerminal("Explorar redes", cmd, keepOpen=True)
 
-    input("Pulsa ENTER cuando veas tu objetivo...")
-    process.terminate()
-    process.wait(timeout=3)
-    time.sleep(1)
+    if proc:
+        input("Pulsa ENTER cuando veas tu objetivo...")
+        # Preferimos SIGINT para que airodump cierre y escriba el CSV.
+        try:
+            proc.send_sigint()
+        except Exception:
+            proc.terminate()
+
+        try:
+            proc.wait(timeout=6)
+        except Exception:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+    else:
+        # Modo robusto: escaneo por tiempo en segundo plano.
+        raw = input("Tiempo de escaneo en segundos [15]: ").strip()
+        seconds = int(raw) if raw.isdigit() and int(raw) > 0 else 15
+        _runTimedAirodump(outputBase, iface, seconds=seconds)
 
     csvFile = f"{outputBase}-01.csv"
-    if not os.path.exists(csvFile):
-        print("No se generó el CSV.")
+    if not _waitForFile(csvFile):
+        announce("No se genero el CSV (airodump-ng).", level="ERROR")
         return None
 
-    networks = []
-    clientsCount = Counter()
-
-    with open(csvFile, "r", errors="ignore") as f:
-        content = f.read()
-        parts = content.split("Station MAC")
-
-        apLines = parts[0].splitlines()
-        reader = csv.reader(apLines)
-        startAp = False
-
-        for row in reader:
-            if not row or len(row) < 14:
-                continue
-            if "BSSID" in row[0]:
-                startAp = True
-                continue
-            if startAp:
-                networks.append({
-                    "bssid": row[0].strip(),
-                    "ch": row[3].strip(),
-                    "pwr": row[8].strip(),
-                    "essid": row[13].strip() or "(Red Oculta)"
-                })
-
-        if len(parts) > 1:
-            clLines = parts[1].splitlines()
-            reader = csv.reader(clLines)
-            for row in reader:
-                if len(row) > 5:
-                    bssid = row[5].strip()
-                    if bssid and bssid != "(not associated)":
-                        clientsCount[bssid] += 1
-
+    networks, clientsCount = _parseAirodumpCsv(csvFile)
     if not networks:
-        print("No se encontraron redes.")
+        announce("No se encontraron redes (o el CSV estaba vacio).", level="WARN")
         return None
 
     print(f"\n{'N.':<4} {'BSSID':<20} {'CH':<4} {'PWR':<5} {'USERS':<6} ESSID")
@@ -94,28 +241,27 @@ def exploreNetworks():
     for i, net in enumerate(networks, 1):
         users = clientsCount[net["bssid"]]
         mark = "*" if users > 0 else " "
-        print(f"{i:<2}{mark}  {net['bssid']:<20} {net['ch']:<4} {net['pwr']:<5} {users:<6} {net['essid']}")
+        print(
+            f"{i:<2}{mark}  {net['bssid']:<20} {net['ch']:<4} {net['pwr']:<5} {users:<6} {net['essid']}"
+        )
 
-    print("\n0. Volver al menú principal")
+    print("\n0. Volver al menu principal")
 
     while True:
         sel = input("Selecciona objetivo: ").strip()
 
         if sel == "0":
-            print("Volviendo al menú principal...")
-            time.sleep(1)
+            announce("Volviendo al menu principal...", level="INFO", say=False)
+            time.sleep(0.5)
             return None
 
         if not sel.isdigit():
-            print("Selección inválida. Debes introducir un número.")
-            input("Pulsa ENTER para continuar...")
+            announce("Seleccion invalida. Debes introducir un numero.", level="WARN")
             continue
 
         selNum = int(sel)
-
         if selNum < 1 or selNum > len(networks):
-            print("Objetivo fuera de rango.")
-            input("Pulsa ENTER para continuar...")
+            announce("Objetivo fuera de rango.", level="WARN")
             continue
 
         return networks[selNum - 1]
