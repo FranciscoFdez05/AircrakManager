@@ -8,6 +8,8 @@
 #   - hcxdumptool + hcxtools (ataque PMKID y export a hashcat 22000)
 #   - reaver / bully (ataques WPS)
 #   - hostapd + dnsmasq (Evil Twin / AP falso)
+#   - hostapd-wpe (auditoria WPA-Enterprise: RADIUS falso, captura EAP)
+#   - asleap (crack MSCHAPv2 alternativo a hashcat -m 5500) [opcional]
 #   - mdk4 (pruebas de estres)
 #   - macchanger (MAC aleatoria)
 #   - hashcat (cracking por GPU)
@@ -16,4 +18,6 @@
 #
 # En Debian/Ubuntu/Kali:
 #   sudo apt install aircrack-ng iw iproute2 hcxdumptool hcxtools \
-#                    reaver bully hostapd dnsmasq mdk4 macchanger hashcat
+#                    reaver bully hostapd hostapd-wpe dnsmasq mdk4 \
+#                    macchanger hashcat asleap
+

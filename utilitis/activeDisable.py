@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from config.logEvent import logEvent
-from utilitis.common import announce, requireTools, toolInstalled
+from utilitis.common import announce, requireTools, runCommand, toolInstalled
 
 
 baseDir = Path(__file__).resolve().parent.parent
@@ -22,6 +22,7 @@ def randomizeMac(ifaceName: str):
             ["macchanger", "-r", ifaceName],
             capture_output=True,
             text=True,
+            timeout=15,
         )
         for line in (res.stdout or "").splitlines():
             if "New MAC" in line:
@@ -44,10 +45,8 @@ def getMonitorIfaces():
     if not requireTools("iw"):
         return []
 
-    try:
-        res = subprocess.run(["iw", "dev"], capture_output=True, text=True)
-    except Exception as e:
-        announce(f"No se pudo ejecutar iw dev: {e}", level="ERROR")
+    res = runCommand(["iw", "dev"], timeout=10)
+    if res is None:
         return []
 
     ifaces = []
@@ -81,11 +80,10 @@ def isMonitorActive():
 
 
 def _runQuiet(cmd):
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True)
-    except Exception as e:
-        announce(f"Fallo ejecutando {' '.join(cmd)}: {e}", level="ERROR")
-        return None
+    # Delega en el ejecutor central (common.runCommand) para no duplicar el
+    # manejo de timeout y errores. Se conserva el nombre por compatibilidad
+    # con los puntos de uso de este modulo.
+    return runCommand(cmd)
 
 
 def startMonitor():

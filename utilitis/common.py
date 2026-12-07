@@ -11,6 +11,8 @@ Este modulo centraliza:
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -42,6 +44,98 @@ def capturesPath() -> Path:
 def toolInstalled(name: str) -> bool:
     """True si el binario esta disponible en el PATH."""
     return shutil.which(name) is not None
+
+
+# --- Validacion de entradas que acaban en comandos del sistema -------------
+#
+# Varios flujos construyen comandos que se ejecutan via `bash -c` en una
+# ventana externa, interpolando valores que provienen del parseo del CSV de
+# airodump-ng (BSSID, canal, MAC de cliente) o de rutas tecleadas por el
+# usuario. Como la herramienta corre como root, un caracter de control del
+# shell (`;`, `$()`, comillas) en esos valores podria romper el comando o
+# inyectar ordenes. Validamos en el limite y, para las rutas, usamos shQuote.
+
+_MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
+# Nombres de interfaz de red en Linux: hasta 15 caracteres, sin separadores de
+# shell ni barras. Cubre nombres tipo wlan0, wlan0mon, wlp3s0.
+_IFACE_RE = re.compile(r"^[A-Za-z0-9._-]{1,15}$")
+
+
+def isValidMac(value: str) -> bool:
+    """Indica si un valor tiene formato de direccion MAC (aa:bb:cc:dd:ee:ff).
+
+    Args:
+        value: Cadena a validar.
+
+    Returns:
+        True si es una MAC hexadecimal de 6 octetos separados por ':'.
+    """
+    return bool(value) and bool(_MAC_RE.match(value.strip()))
+
+
+def isValidBssid(value: str) -> bool:
+    """Indica si un valor es un BSSID valido (misma forma que una MAC).
+
+    Args:
+        value: Cadena a validar.
+
+    Returns:
+        True si tiene formato de MAC.
+    """
+    return isValidMac(value)
+
+
+def isValidChannel(value: str) -> bool:
+    """Indica si un valor es un canal WiFi plausible (entero 1-196).
+
+    El rango cubre 2.4 GHz, 5 GHz y 6 GHz. airodump-ng puede reportar '-1'
+    (desconocido); ese valor se rechaza porque no es un canal fijable.
+
+    Args:
+        value: Cadena a validar.
+
+    Returns:
+        True si representa un entero dentro del rango de canales valido.
+    """
+    if value is None:
+        return False
+    text = str(value).strip()
+    if not text.isdigit():
+        return False
+    return 1 <= int(text) <= 196
+
+
+def isValidIface(value: str) -> bool:
+    """Indica si un valor es un nombre de interfaz de red valido en Linux.
+
+    Args:
+        value: Cadena a validar.
+
+    Returns:
+        True si cumple el formato de nombre de interfaz (sin caracteres de
+        shell ni barras, 1-15 caracteres).
+    """
+    return bool(value) and bool(_IFACE_RE.match(value.strip()))
+
+
+def shQuote(value: str) -> str:
+    """Escapa un valor para interpolarlo de forma segura en una linea de shell.
+
+    Se usa para rutas (diccionarios, capturas, mascaras) que se pasan a
+    `bash -c`. Es un simple alias de shlex.quote para dar un unico punto de uso
+    en el proyecto.
+
+    Args:
+        value: Valor a escapar.
+
+    Returns:
+        El valor citado y seguro para el shell.
+
+    Example:
+        >>> shQuote("/ruta con espacios/a.cap")
+        "'/ruta con espacios/a.cap'"
+    """
+    return shlex.quote(str(value))
 
 
 def _ttsCommand() -> Optional[list[str]]:
@@ -140,18 +234,22 @@ REQUIRED_TOOLS = {
     "airodump-ng": "Escaneo y captura",
     "aireplay-ng": "Deauth / inyeccion",
     "aircrack-ng": "Cracking WEP/WPA",
+    "packetforge-ng": "WEP (forjar ARP desde keystream)",
     "iw": "Gestion de interfaz",
     "ip": "Gestion de interfaz",
     "wash": "Escaneo WPS",
     "reaver": "Ataque WPS (Pixie/bruteforce)",
     "bully": "Ataque WPS (alternativo)",
     "hostapd": "Evil Twin (AP falso)",
+    "hostapd-wpe": "Enterprise (RADIUS falso, captura EAP)",
     "dnsmasq": "Evil Twin (DHCP/DNS)",
+    "asleap": "Enterprise (crack MSCHAPv2 alternativo)",
     "hcxdumptool": "Captura PMKID",
     "hcxpcapngtool": "Conversion a hash 22000",
     "hashcat": "Cracking por GPU",
     "mdk4": "Pruebas de estres (beacon/DoS)",
     "macchanger": "Randomizar MAC",
+    "arpspoof": "ARP spoofing / MITM (LAN)",
 }
 
 
@@ -171,6 +269,7 @@ APT_PACKAGE_MAP = {
     "airodump-ng": "aircrack-ng",
     "aireplay-ng": "aircrack-ng",
     "aircrack-ng": "aircrack-ng",
+    "packetforge-ng": "aircrack-ng",
     # Base
     "iw": "iw",
     "ip": "iproute2",
@@ -181,6 +280,9 @@ APT_PACKAGE_MAP = {
     # Evil twin
     "hostapd": "hostapd",
     "dnsmasq": "dnsmasq",
+    # Enterprise (WPA-Enterprise / EAP)
+    "hostapd-wpe": "hostapd-wpe",
+    "asleap": "asleap",
     # PMKID
     "hcxdumptool": "hcxdumptool",
     "hcxpcapngtool": "hcxtools",
@@ -188,6 +290,8 @@ APT_PACKAGE_MAP = {
     "hashcat": "hashcat",
     "mdk4": "mdk4",
     "macchanger": "macchanger",
+    # MITM en la LAN
+    "arpspoof": "dsniff",
     # Terminales (solo para abrir ventanas externas tipo airgeddon)
     "xterm": "xterm",
     "gnome-terminal": "gnome-terminal",
@@ -330,6 +434,66 @@ def testInjection(iface: str):
     )
 
 
+def runCommand(
+    cmd: list[str],
+    *,
+    timeout: float = 15,
+    text: bool = True,
+    check: bool = False,
+    quiet: bool = False,
+) -> Optional[subprocess.CompletedProcess]:
+    """Ejecuta un comando CORTO del sistema de forma robusta y uniforme.
+
+    Punto unico de ejecucion para comandos de consulta o configuracion que
+    terminan rapido (iw, ip, sysctl, pkill, pgrep, iptables, aircrack-ng en
+    modo lectura...). Centraliza el patron que antes estaba repetido en varios
+    modulos: timeout obligatorio, captura de los fallos de ejecucion y registro
+    del error. Nunca usa shell=True.
+
+    No debe emplearse para procesos de larga duracion o interactivos
+    (airodump-ng, hostapd, reaver, hashcat crackeando): esos se lanzan con
+    launchInTerminal o subprocess.Popen, que permiten pararlos a mano.
+
+    Args:
+        cmd: Comando y argumentos como lista. Nunca una cadena para shell.
+        timeout: Segundos maximos antes de abortar el comando.
+        text: Si True, decodifica stdout/stderr como texto en vez de bytes.
+        check: Si True, un codigo de salida distinto de 0 lanza
+            CalledProcessError (que se captura y se trata como fallo).
+        quiet: Si True, no registra ni anuncia el fallo. Pensado para comandos
+            de limpieza cuyo fallo es esperado e irrelevante (por ejemplo
+            `pkill` sin procesos que matar o `iptables -D` de una regla que no
+            existe).
+
+    Returns:
+        El CompletedProcess resultante, o None si el comando no se pudo
+        ejecutar (binario ausente, timeout agotado u otro error del sistema).
+        El llamante debe comprobar None antes de leer stdout/returncode.
+
+    Example:
+        >>> res = runCommand(["iw", "dev"])
+        >>> if res is not None:
+        ...     ifaces = res.stdout.splitlines()
+    """
+    printable = " ".join(str(part) for part in cmd)
+    try:
+        return subprocess.run(
+            cmd,
+            capture_output=True,
+            text=text,
+            timeout=timeout,
+            check=check,
+        )
+    except subprocess.TimeoutExpired:
+        if not quiet:
+            announce(f"Tiempo agotado ({timeout}s) ejecutando: {printable}", level="ERROR")
+        return None
+    except (OSError, subprocess.SubprocessError) as e:
+        if not quiet:
+            announce(f"Fallo ejecutando {printable}: {e}", level="ERROR")
+        return None
+
+
 def setChannel(iface: str, channel: str):
     """Fija el canal de la interfaz en modo monitor."""
     if not channel:
@@ -339,7 +503,8 @@ def setChannel(iface: str, channel: str):
             ["iw", "dev", iface, "set", "channel", str(channel)],
             capture_output=True,
             text=True,
+            timeout=10,
         )
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         # No es critico; muchos drivers cambian automaticamente.
         pass

@@ -24,15 +24,26 @@ from utilitis.attacks import (
 from utilitis.wps import scanWPS, attackWPS
 from utilitis.wep import attackWEP
 from utilitis.eviltwin import evilTwin
+from utilitis.enterprise import enterpriseAttack
+from utilitis.arpspoof import arpSpoofMenu
 from utilitis.dos import stressMenu
 from utilitis.crack import crackCapture
 from utilitis.capturesMgr import manageCaptures
 from utilitis.common import (
+    capturesPath,
     showDependencyPanel,
     startupDependencyCheck,
     testInjection,
     announce,
 )
+from utilitis.precheck import runPrecheck
+from utilitis.auditReport import auditCapturesMenu
+from utilitis.hardening import recommendForNetwork
+from utilitis.plugins import pluginsMenu
+from utilitis.jobs import jobsMenu, activeJobsCount
+
+# Plugins menu is loaded dynamically from plugins/
+
 from config.logEvent import logEvent
 
 # Opciones que exigen tener un objetivo seleccionado y el modo monitor activo.
@@ -46,6 +57,8 @@ def requireTarget(target_nw):
         time.sleep(2)
         return False
     return True
+
+
 def clearScreen():
     os.system("cls" if os.name == "nt" else "clear")
 
@@ -80,6 +93,7 @@ def main():
         pass
 
     target_nw = None # Variable para guardar la red seleccionada
+    announce('Tip: opcion 22 abre el menu de plugins (defensivo).', level='INFO', say=False)
 
     while True:
         clearScreen()
@@ -115,20 +129,21 @@ def main():
         red_display = f"\033[94m{target_nw['essid']}\033[0m [\033[93m{target_nw['bssid']}\033[0m]" if target_nw else "\033[90mNinguna\033[0m"
         print(f"Red seleccionada: {red_display}\n")
         
-        print("0. Exit")
-        print("1. Activar modo monitor")
-        print("2. Desactivar modo monitor (Managed)")
-        print("3. Mostrar redes (Visual)")
+        print("00. Exit")
+        print("01. Activar modo monitor")
+        print("02. Desactivar modo monitor (Managed)")
+        print("03. Mostrar redes (Visual)")
         print("-------------")
-        print("4. Explorar redes (Seleccionar objetivo)")
-        print("5. Ver usuarios de la red")
+        print("04. Explorar redes (Seleccionar objetivo)")
+        print("05. Ver usuarios de la red")
         print("\033[90m--- ATAQUES A LA RED (requieren objetivo) ---\033[0m")
-        print("6. Capturar handshake WPA/WPA2 (deauth + captura)")
-        print("7. Ataque PMKID (sin clientes)")
-        print("8. Deautenticación masiva (broadcast)")
-        print("9. Ataque WPS (Pixie-Dust / bruteforce)")
+        print("06. Capturar handshake WPA/WPA2 (deauth + captura)")
+        print("07. Ataque PMKID (sin clientes)")
+        print("08. Deautenticación masiva (broadcast)")
+        print("09. Ataque WPS (Pixie-Dust / bruteforce)")
         print("10. Ataque WEP (fake auth + ARP replay)")
         print("11. Evil Twin / AP falso (portal cautivo o NAT)")
+        print("25. Auditoria Enterprise (WPA-Enterprise / EAP)")
         print("\033[90m--- ATAQUE A CLIENTE ---\033[0m")
         print("12. Deautenticar cliente específico")
         print("\033[90m--- RECONOCIMIENTO / CRACKING ---\033[0m")
@@ -139,6 +154,18 @@ def main():
         print("16. Gestionar capturas")
         print("17. Estado de dependencias")
         print("18. Test de inyección de la interfaz")
+        print("19. Diagnostico / precheck del entorno")
+        print("20. Analizar captura y generar informe")
+        print("21. Recomendaciones de hardening del objetivo")
+        print("\033[90m--- ATAQUE A LA LAN (MITM, requiere modo managed) ---\033[0m")
+        print("24. ARP spoofing / MITM en la red local")
+        # Contador de ataques en segundo plano (deauth continuo, etc.).
+        try:
+            activeJobs = activeJobsCount()
+        except Exception:
+            activeJobs = 0
+        jobsLabel = f" \033[92m({activeJobs} activo{'s' if activeJobs != 1 else ''})\033[0m" if activeJobs else ""
+        print(f"23. Ver / detener ataques activos{jobsLabel}")
         print("-------------")
 
         option = input("\n--> ").strip()
@@ -190,6 +217,10 @@ def main():
                 if target:
                     target_nw = target 
                     logEvent(f"Objetivo seleccionado: {target['essid']}")
+                    try:
+                        recommendForNetwork(target_nw)
+                    except Exception:
+                        pass
                     input("\nObjetivo fijado correctamente. Presiona ENTER...")
             else:
                 announce("Activa el modo monitor primero.", level="WARN")
@@ -224,6 +255,13 @@ def main():
             if requireTarget(target_nw):
                 evilTwin(target_nw)
 
+        elif option == "25":
+            if target_nw:
+                enterpriseAttack(target_nw)
+            else:
+                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
+                time.sleep(2)
+
         elif option == "12":
             if requireTarget(target_nw):
                 deauthClient(target_nw)
@@ -257,6 +295,35 @@ def main():
             else:
                 announce("Activa el modo monitor primero.", level="WARN")
                 time.sleep(2)
+        elif option == "19":
+            runPrecheck(interactive=True)
+            input("\nPresiona ENTER para continuar...")
+
+        elif option == "20":
+            auditCapturesMenu()
+            input("\nPresiona ENTER para continuar...")
+
+        elif option == "21":
+            if target_nw:
+                recommendForNetwork(target_nw)
+            else:
+                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
+            input("\nPresiona ENTER para continuar...")
+
+        elif option == '22':
+            ctx = {
+                'target': target_nw,
+                'monitor_iface': loadMonitorIface(),
+                'captures_dir': str(capturesPath()),
+            }
+            pluginsMenu(context=ctx)
+            input('\nPresiona ENTER para continuar...')
+
+        elif option == "23":
+            jobsMenu()
+
+        elif option == "24":
+            arpSpoofMenu()
 
         else:
             print("Opción no válida.")
@@ -276,4 +343,5 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\nInterrupción del usuario. Saliendo...")
         sys.exit(0)
+
 

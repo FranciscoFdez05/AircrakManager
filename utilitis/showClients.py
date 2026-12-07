@@ -9,7 +9,10 @@ import time
 from pathlib import Path
 
 from utilitis.activeDisable import loadMonitorIface
-from utilitis.common import RED, RESET, announce, requireTools, terminalAvailable
+from utilitis.common import (
+    RED, RESET, announce, requireTools, terminalAvailable,
+    isValidBssid, isValidChannel, isValidIface,
+)
 from utilitis.terminal import launchInTerminal
 
 
@@ -158,6 +161,10 @@ def scanClients(target):
     channel = target.get("ch")
     if not bssid or not channel:
         announce("El objetivo no tiene BSSID/canal validos.", level="ERROR")
+        return None
+    # Validamos el formato antes de interpolar en el comando de airodump-ng.
+    if not isValidIface(iface) or not isValidBssid(bssid) or not isValidChannel(channel):
+        announce("Interfaz, BSSID o canal con formato no valido.", level="ERROR")
         return None
 
     proc = None

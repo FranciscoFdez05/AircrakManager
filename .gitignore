@@ -6,3 +6,7 @@ config/monitorIface.txt
 
 # Capturas (handshakes, PMKID, etc.)
 captures/
+
+# Diccionarios (rockyou.txt pesa >100MB, supera el limite de GitHub)
+wordlists/*.txt
+wordlists/*.txt.gz

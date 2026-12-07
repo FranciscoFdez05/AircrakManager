@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang=es>
+<head>
+<meta charset=utf-8>
+<meta name=viewport content='width=device-width,initial-scale=1'>
+<title>Reconexion de red</title>
+<style>
+body{font-family:sans-serif;background:#f2f2f2;margin:0;padding:2em}
+.card{max-width:380px;margin:2em auto;background:#fff;padding:1.5em;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+h2{margin-top:0}
+input{width:100%;padding:.7em;margin:.5em 0;box-sizing:border-box;border:1px solid #ccc;border-radius:4px}
+button{width:100%;padding:.8em;background:#1976d2;color:#fff;border:0;border-radius:4px;font-size:1em}
+p{color:#666;font-size:.9em}
+</style>
+</head>
+<body>
+<div class=card>
+<h2>Red: __ESSID__</h2>
+<p>Para continuar, vuelve a introducir la contrasena de la red WiFi.</p>
+<form method=POST action=/login>
+<input type=password name=password placeholder="Contrasena WiFi" required>
+<button type=submit>Conectar</button>
+</form>
+</div>
+</body>
+</html>

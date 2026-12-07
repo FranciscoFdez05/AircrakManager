@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from utilitis.activeDisable import loadMonitorIface
-from utilitis.common import announce, requireTools, terminalAvailable
+from utilitis.common import announce, requireTools, terminalAvailable, isValidIface
 from utilitis.terminal import launchInTerminal
 
 
@@ -18,6 +18,9 @@ def showNetworks():
     iface = loadMonitorIface()
     if not iface:
         announce("No hay interfaz en modo monitor.", level="WARN")
+        return
+    if not isValidIface(iface):
+        announce(f"Nombre de interfaz no valido: {iface}", level="ERROR")
         return
 
     if not requireTools("airodump-ng"):
@@ -147,6 +150,9 @@ def _parseAirodumpCsv(csvFile: str):
             chIdx = _idx(apHeader, "channel")
             pwrIdx = _idx(apHeader, "power")
             essidIdx = _idx(apHeader, "essid")
+            privacyIdx = _idx(apHeader, "privacy")
+            cipherIdx = _idx(apHeader, "cipher")
+            authIdx = _idx(apHeader, "authentication")
             if min(bssidIdx, chIdx, pwrIdx, essidIdx) < 0:
                 continue
             if len(row) <= max(bssidIdx, chIdx, pwrIdx, essidIdx):
@@ -156,14 +162,19 @@ def _parseAirodumpCsv(csvFile: str):
             if not bssid or bssid.lower() == "(not associated)":
                 continue
 
-            networks.append(
-                {
-                    "bssid": bssid,
-                    "ch": row[chIdx].strip(),
-                    "pwr": row[pwrIdx].strip(),
-                    "essid": row[essidIdx].strip() or "(Red Oculta)",
-                }
-            )
+            net = {
+                "bssid": bssid,
+                "ch": row[chIdx].strip(),
+                "pwr": row[pwrIdx].strip(),
+                "essid": row[essidIdx].strip() or "(Red Oculta)",
+            }
+            if privacyIdx >= 0 and len(row) > privacyIdx:
+                net["privacy"] = row[privacyIdx].strip()
+            if cipherIdx >= 0 and len(row) > cipherIdx:
+                net["cipher"] = row[cipherIdx].strip()
+            if authIdx >= 0 and len(row) > authIdx:
+                net["auth"] = row[authIdx].strip()
+            networks.append(net)
 
         else:
             if not stHeader:
@@ -184,6 +195,9 @@ def exploreNetworks():
     iface = loadMonitorIface()
     if not iface:
         announce("No hay interfaz en modo monitor.", level="WARN")
+        return None
+    if not isValidIface(iface):
+        announce(f"Nombre de interfaz no valido: {iface}", level="ERROR")
         return None
 
     if not requireTools("airodump-ng"):
@@ -235,14 +249,20 @@ def exploreNetworks():
         announce("No se encontraron redes (o el CSV estaba vacio).", level="WARN")
         return None
 
-    print(f"\n{'N.':<4} {'BSSID':<20} {'CH':<4} {'PWR':<5} {'USERS':<6} ESSID")
+    print(f"\n{'N.':<4} {'BSSID':<20} {'CH':<4} {'PWR':<5} {'USERS':<6} {'SEC':<18} ESSID")
     print("-" * 80)
 
     for i, net in enumerate(networks, 1):
         users = clientsCount[net["bssid"]]
         mark = "*" if users > 0 else " "
+        sec = (net.get("privacy") or "").strip()
+        if net.get("cipher"):
+            sec = (sec + " " + net["cipher"].strip()).strip()
+        if net.get("auth"):
+            sec = (sec + " " + net["auth"].strip()).strip()
+        sec = (sec[:17] + "…") if len(sec) > 18 else sec
         print(
-            f"{i:<2}{mark}  {net['bssid']:<20} {net['ch']:<4} {net['pwr']:<5} {users:<6} {net['essid']}"
+            f"{i:<2}{mark}  {net['bssid']:<20} {net['ch']:<4} {net['pwr']:<5} {users:<6} {sec:<18} {net['essid']}"
         )
 
     print("\n0. Volver al menu principal")
