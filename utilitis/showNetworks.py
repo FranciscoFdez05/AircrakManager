@@ -113,6 +113,29 @@ def _idx(header, name: str) -> int:
     return -1
 
 
+def _signalKey(pwr) -> int:
+    """Convierte el campo PWR de airodump-ng en una clave de orden por senal.
+
+    airodump-ng reporta la potencia como un entero negativo en dBm (mas cercano
+    a 0 = mejor senal) y usa '-1' cuando el driver no mide la potencia. Para
+    ordenar de mayor a menor senal con reverse=True, los valores no medidos o no
+    numericos se mandan al final devolviendo un valor muy bajo.
+
+    Args:
+        pwr: Valor del campo PWR tal cual sale del CSV (str, int o None).
+
+    Returns:
+        La potencia como entero para ordenar; -9999 si es '-1', vacio o no
+        numerico (queda al final del listado).
+    """
+    text = str(pwr).strip()
+    try:
+        value = int(text)
+    except (TypeError, ValueError):
+        return -9999
+    return value if value != -1 else -9999
+
+
 def _parseAirodumpCsv(csvFile: str):
     networks = []
     clientsCount = Counter()
@@ -248,6 +271,10 @@ def exploreNetworks():
     if not networks:
         announce("No se encontraron redes (o el CSV estaba vacio).", level="WARN")
         return None
+
+    # Ordenamos por potencia de senal descendente: los objetivos mas cercanos
+    # (mejor senal) aparecen primero y los de potencia desconocida al final.
+    networks.sort(key=lambda n: _signalKey(n.get("pwr")), reverse=True)
 
     print(f"\n{'N.':<4} {'BSSID':<20} {'CH':<4} {'PWR':<5} {'USERS':<6} {'SEC':<18} ESSID")
     print("-" * 80)
