@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from utilitis.activeDisable import loadMonitorIface
-from utilitis.common import announce, requireTools, terminalAvailable, isValidIface
+from utilitis.common import announce, requireTools, terminalAvailable, isValidIface, macVendor
 from utilitis.terminal import launchInTerminal
 
 
@@ -190,6 +190,7 @@ def _parseAirodumpCsv(csvFile: str):
                 "ch": row[chIdx].strip(),
                 "pwr": row[pwrIdx].strip(),
                 "essid": row[essidIdx].strip() or "(Red Oculta)",
+                "vendor": macVendor(bssid),
             }
             if privacyIdx >= 0 and len(row) > privacyIdx:
                 net["privacy"] = row[privacyIdx].strip()
@@ -276,8 +277,11 @@ def exploreNetworks():
     # (mejor senal) aparecen primero y los de potencia desconocida al final.
     networks.sort(key=lambda n: _signalKey(n.get("pwr")), reverse=True)
 
-    print(f"\n{'N.':<4} {'BSSID':<20} {'CH':<4} {'PWR':<5} {'USERS':<6} {'SEC':<18} ESSID")
-    print("-" * 80)
+    print(
+        f"\n{'N.':<4} {'BSSID':<20} {'FABRICANTE':<16} {'CH':<4} {'PWR':<5} "
+        f"{'USERS':<6} {'SEC':<18} ESSID"
+    )
+    print("-" * 96)
 
     for i, net in enumerate(networks, 1):
         users = clientsCount[net["bssid"]]
@@ -288,8 +292,10 @@ def exploreNetworks():
         if net.get("auth"):
             sec = (sec + " " + net["auth"].strip()).strip()
         sec = (sec[:17] + "…") if len(sec) > 18 else sec
+        vendor = macVendor(net["bssid"], maxLen=16) or "-"
         print(
-            f"{i:<2}{mark}  {net['bssid']:<20} {net['ch']:<4} {net['pwr']:<5} {users:<6} {sec:<18} {net['essid']}"
+            f"{i:<2}{mark}  {net['bssid']:<20} {vendor:<16} {net['ch']:<4} "
+            f"{net['pwr']:<5} {users:<6} {sec:<18} {net['essid']}"
         )
 
     print("\n0. Volver al menu principal")

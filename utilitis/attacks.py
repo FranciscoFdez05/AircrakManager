@@ -51,7 +51,7 @@ def _offerJobControl(proc, title, jobType, command, target):
     print(f"{GREEN}[+] Ataque en segundo plano. Gestionalo desde el menu de ataques activos.{RESET}")
 
 
-def _prepare(target):
+def prepareTarget(target):
     """Valida objetivo/interfaz y fija el canal. Devuelve (iface, bssid, ch)."""
     if not target:
         print(f"{RED}[!] No hay red seleccionada.{RESET}")
@@ -87,7 +87,7 @@ def deauthNetwork(target):
     """Deautenticacion masiva (broadcast) contra todos los clientes del AP."""
     if not requireTools("aireplay-ng"):
         return
-    prep = _prepare(target)
+    prep = prepareTarget(target)
     if not prep:
         return
     iface, bssid, ch = prep
@@ -113,7 +113,7 @@ def deauthClient(target):
     """Deautenticacion dirigida a un cliente concreto de la red."""
     if not requireTools("aireplay-ng"):
         return
-    prep = _prepare(target)
+    prep = prepareTarget(target)
     if not prep:
         return
     iface, bssid, ch = prep
@@ -159,7 +159,7 @@ def captureHandshake(target):
     """Captura el handshake WPA/WPA2 lanzando airodump-ng + deauth opcional."""
     if not requireTools("airodump-ng", "aireplay-ng", "aircrack-ng"):
         return
-    prep = _prepare(target)
+    prep = prepareTarget(target)
     if not prep:
         return
     iface, bssid, ch = prep
@@ -221,7 +221,7 @@ def capturePMKID(target):
     """Ataque PMKID (sin clientes) con hcxdumptool + conversion a hash 22000."""
     if not requireTools("hcxdumptool"):
         return
-    prep = _prepare(target)
+    prep = prepareTarget(target)
     if not prep:
         return
     iface, bssid, ch = prep

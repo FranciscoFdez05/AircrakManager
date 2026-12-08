@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+__version__ = "1.0.0"
+
 import os
 import time
 import platform
@@ -15,6 +17,7 @@ from utilitis.activeDisable import (
 )
 from utilitis.showNetworks import showNetworks, exploreNetworks
 from utilitis.showClients import showClients
+from utilitis.recon import reconMap
 from utilitis.attacks import (
     deauthNetwork,
     deauthClient,
@@ -25,7 +28,9 @@ from utilitis.wps import scanWPS, attackWPS
 from utilitis.wep import attackWEP
 from utilitis.eviltwin import evilTwin
 from utilitis.enterprise import enterpriseAttack
+from utilitis.wpa3 import wpa3Audit
 from utilitis.arpspoof import arpSpoofMenu
+from utilitis.autoattacks import autoAttacksMenu
 from utilitis.dos import stressMenu
 from utilitis.crack import crackCapture
 from utilitis.capturesMgr import manageCaptures
@@ -113,6 +118,7 @@ def main():
 ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚══════╝╚═╝  ╚═╝       
        github page : https://github.com/FranciscoFdez05 \033[0m
         """)
+        print(f"\033[90m       v{__version__}\033[0m")
 
 
         # 1. Mostrar la tarjeta de red (interfaz) seleccionada
@@ -136,6 +142,7 @@ def main():
         print("-------------")
         print("04. Explorar redes (Seleccionar objetivo)")
         print("05. Ver usuarios de la red")
+        print("28. Mapa de reconocimiento (redes + clientes, grafico interactivo)")
         print("\033[90m--- ATAQUES A LA RED (requieren objetivo) ---\033[0m")
         print("06. Capturar handshake WPA/WPA2 (deauth + captura)")
         print("07. Ataque PMKID (sin clientes)")
@@ -144,6 +151,7 @@ def main():
         print("10. Ataque WEP (fake auth + ARP replay)")
         print("11. Evil Twin / AP falso (portal cautivo o NAT)")
         print("25. Auditoria Enterprise (WPA-Enterprise / EAP)")
+        print("27. Auditoria WPA3 (SAE / robustez)")
         print("\033[90m--- ATAQUE A CLIENTE ---\033[0m")
         print("12. Deautenticar cliente específico")
         print("\033[90m--- RECONOCIMIENTO / CRACKING ---\033[0m")
@@ -159,6 +167,8 @@ def main():
         print("21. Recomendaciones de hardening del objetivo")
         print("\033[90m--- ATAQUE A LA LAN (MITM, requiere modo managed) ---\033[0m")
         print("24. ARP spoofing / MITM en la red local")
+        print("\033[95m--- ATAQUES AUTOMATIZADOS (cadenas completas) ---\033[0m")
+        print("26. Ataques automatizados (handshake, PMKID, Evil Twin, MITM)")
         # Contador de ataques en segundo plano (deauth continuo, etc.).
         try:
             activeJobs = activeJobsCount()
@@ -262,6 +272,13 @@ def main():
                 announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
                 time.sleep(2)
 
+        elif option == "27":
+            if target_nw:
+                wpa3Audit(target_nw)
+            else:
+                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
+                time.sleep(2)
+
         elif option == "12":
             if requireTarget(target_nw):
                 deauthClient(target_nw)
@@ -269,6 +286,15 @@ def main():
         elif option == "13":
             if isMonitorActive():
                 scanWPS()
+            else:
+                announce("Activa el modo monitor primero.", level="WARN")
+                time.sleep(2)
+
+        elif option == "28":
+            if isMonitorActive():
+                logEvent("Generando mapa de reconocimiento (redes + clientes)")
+                reconMap()
+                input("\nPresiona ENTER para continuar...")
             else:
                 announce("Activa el modo monitor primero.", level="WARN")
                 time.sleep(2)
@@ -324,6 +350,9 @@ def main():
 
         elif option == "24":
             arpSpoofMenu()
+
+        elif option == "26":
+            autoAttacksMenu(target_nw)
 
         else:
             print("Opción no válida.")

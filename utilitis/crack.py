@@ -25,7 +25,7 @@ commonWordlists = [
 ]
 
 
-def _defaultWordlist():
+def defaultWordlist():
     """Devuelve la ruta del primer diccionario existente, o None.
 
     Prioriza el rockyou incluido en el proyecto para que el flujo funcione sin
@@ -71,7 +71,7 @@ def _pickWordlist():
     return path
 
 
-def _potfile():
+def potfile():
     """Ruta del potfile compartido donde hashcat persiste las claves crackeadas."""
     return capturesPath() / "cracked.potfile"
 
@@ -80,7 +80,7 @@ def _showCracked():
     """Muestra, via 'hashcat --show', las claves ya recuperadas en el potfile."""
     if not requireTools("hashcat"):
         return
-    pot = _potfile()
+    pot = potfile()
     if not pot.exists() or pot.stat().st_size == 0:
         print(f"{YELLOW}[!] Aun no hay claves en el potfile ({pot}).{RESET}")
         return
@@ -131,7 +131,7 @@ def _toHashcat(capFile):
     return None
 
 
-def _hasHandshake(capFile):
+def hasHandshake(capFile):
     """Comprueba si el .cap contiene al menos un handshake WPA procesable.
 
     aircrack-ng lista cada red como 'WPA (N handshake)'. Solo con N >= 1 tiene
@@ -159,7 +159,7 @@ def _hasHandshake(capFile):
 
 
 def _crackAircrack(capFile):
-    hs = _hasHandshake(capFile)
+    hs = hasHandshake(capFile)
     if hs is False:
         print(f"{RED}[!] La captura {capFile.name} no contiene ningun handshake valido.{RESET}")
         print(f"{GRAY}    aircrack-ng no puede crackearla (0 handshake / sin EAPOL).{RESET}")
@@ -201,7 +201,7 @@ def _crackHashcat(capFile):
     mode = input("Elige [1]: ").strip() or "1"
 
     # Potfile persistente: permite reanudar y consultar claves ya recuperadas.
-    pot = f"--potfile-path {shQuote(str(_potfile()))}"
+    pot = f"--potfile-path {shQuote(str(potfile()))}"
     hashArg = shQuote(str(hashFile))
     if mode == "3":
         mask = input("Mascara [?d?d?d?d?d?d?d?d]: ").strip() or "?d?d?d?d?d?d?d?d"

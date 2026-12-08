@@ -118,6 +118,151 @@ def isValidIface(value: str) -> bool:
     return bool(value) and bool(_IFACE_RE.match(value.strip()))
 
 
+# --- Resolucion del fabricante a partir del OUI de la MAC ------------------
+#
+# Los 3 primeros octetos de una MAC (OUI) identifican al fabricante segun el
+# registro del IEEE. Mostrar ese nombre junto al BSSID o la MAC del cliente
+# ayuda a reconocer el dispositivo de un vistazo (router, movil, portatil...).
+# No se anade ninguna dependencia: se lee el fichero OUI que ya instalan
+# aircrack-ng (airodump-ng-oui-update) o el paquete ieee-data. Si no hay
+# fichero, macVendor devuelve "" y el resto de la herramienta sigue igual.
+
+# Rutas habituales del fichero OUI en Kali/Debian, por orden de preferencia.
+_OUI_PATHS: tuple[str, ...] = (
+    "/var/lib/ieee-data/oui.txt",
+    "/usr/share/ieee-data/oui.txt",
+    "/usr/share/aircrack-ng/airodump-ng-oui.txt",
+    "/etc/aircrack-ng/airodump-ng-oui.txt",
+    "/usr/local/etc/aircrack-ng/airodump-ng-oui.txt",
+)
+
+# Cache del diccionario OUI -> fabricante. None indica "aun no cargado"; un
+# dict vacio indica "ya se intento cargar y no habia fichero" (evita releer en
+# cada fila de la tabla).
+_ouiCache: Optional[dict[str, str]] = None
+
+
+def _ouiPrefix(mac: str) -> str:
+    """Extrae los 3 primeros octetos de una MAC como clave 'AABBCC'.
+
+    Args:
+        mac: Direccion MAC en cualquier separador (':' o '-') o sin el.
+
+    Returns:
+        Los 6 primeros digitos hexadecimales en mayusculas, o "" si no hay
+        suficientes.
+    """
+    hexChars = re.sub(r"[^0-9A-Fa-f]", "", mac or "")[:6]
+    return hexChars.upper() if len(hexChars) == 6 else ""
+
+
+def _isLocallyAdministered(mac: str) -> bool:
+    """Indica si la MAC es localmente administrada (bit U/L del primer octeto).
+
+    Las MAC aleatorias de privacidad que usan moviles y portatiles modernos
+    tienen este bit a 1 y no estan en el registro del IEEE, por lo que conviene
+    etiquetarlas como aleatorias en vez de dejarlas sin fabricante.
+
+    Args:
+        mac: Direccion MAC.
+
+    Returns:
+        True si el bit 1 del primer octeto esta activo.
+    """
+    prefix = _ouiPrefix(mac)
+    if not prefix:
+        return False
+    return bool(int(prefix[:2], 16) & 0x02)
+
+
+def parseOuiFile(lines: Iterable[str]) -> dict[str, str]:
+    """Parsea el fichero OUI del IEEE en un diccionario OUI -> fabricante.
+
+    El formato del IEEE (y del fichero de aircrack-ng) usa lineas del tipo
+    ``00-1A-2B   (hex)\t\tCompany Name``; solo se toman esas.
+
+    Args:
+        lines: Lineas del fichero OUI.
+
+    Returns:
+        Diccionario con la clave 'AABBCC' (mayusculas) y el nombre del
+        fabricante como valor.
+    """
+    db: dict[str, str] = {}
+    for line in lines:
+        if "(hex)" not in line:
+            continue
+        left, _, right = line.partition("(hex)")
+        prefix = _ouiPrefix(left)
+        vendor = right.strip()
+        if prefix and vendor:
+            db[prefix] = vendor
+    return db
+
+
+def loadOuiDb(paths: Iterable[str] = _OUI_PATHS) -> dict[str, str]:
+    """Carga el diccionario OUI del primer fichero disponible, con cache.
+
+    Args:
+        paths: Rutas candidatas del fichero OUI, por orden de preferencia.
+
+    Returns:
+        Diccionario OUI -> fabricante. Vacio si no se encuentra ningun fichero
+        o no se puede leer.
+    """
+    global _ouiCache
+    if _ouiCache is not None:
+        return _ouiCache
+
+    for path in paths:
+        try:
+            with open(path, "r", errors="ignore") as f:
+                parsed = parseOuiFile(f)
+            if parsed:
+                _ouiCache = parsed
+                return _ouiCache
+        except OSError:
+            continue
+
+    _ouiCache = {}
+    return _ouiCache
+
+
+def macVendor(mac: str, maxLen: Optional[int] = None, db: Optional[dict[str, str]] = None) -> str:
+    """Resuelve el fabricante de una MAC a partir de su OUI.
+
+    Args:
+        mac: Direccion MAC del dispositivo o BSSID.
+        maxLen: Si se indica, recorta el nombre a esa longitud (con '…').
+        db: Diccionario OUI -> fabricante a usar; por defecto el del sistema.
+
+    Returns:
+        Nombre del fabricante, "(aleatoria)" si la MAC es localmente
+        administrada (tipica de aleatorizacion de privacidad), o "" si no se
+        puede resolver.
+
+    Example:
+        >>> macVendor("00:1A:2B:AA:BB:CC", db={"001A2B": "Ayecom Technology"})
+        'Ayecom Technology'
+    """
+    prefix = _ouiPrefix(mac)
+    if not prefix:
+        return ""
+
+    lookup = loadOuiDb() if db is None else db
+    vendor = lookup.get(prefix, "")
+
+    if not vendor:
+        if _isLocallyAdministered(mac):
+            vendor = "(aleatoria)"
+        else:
+            return ""
+
+    if maxLen is not None and len(vendor) > maxLen:
+        vendor = vendor[: maxLen - 1] + "…"
+    return vendor
+
+
 def shQuote(value: str) -> str:
     """Escapa un valor para interpolarlo de forma segura en una linea de shell.
 
@@ -250,6 +395,7 @@ REQUIRED_TOOLS = {
     "mdk4": "Pruebas de estres (beacon/DoS)",
     "macchanger": "Randomizar MAC",
     "arpspoof": "ARP spoofing / MITM (LAN)",
+    "tshark": "WPA3 (deteccion de PMF/MFP en beacons)",
 }
 
 
@@ -292,6 +438,8 @@ APT_PACKAGE_MAP = {
     "macchanger": "macchanger",
     # MITM en la LAN
     "arpspoof": "dsniff",
+    # WPA3 (deteccion de PMF leyendo beacons)
+    "tshark": "tshark",
     # Terminales (solo para abrir ventanas externas tipo airgeddon)
     "xterm": "xterm",
     "gnome-terminal": "gnome-terminal",

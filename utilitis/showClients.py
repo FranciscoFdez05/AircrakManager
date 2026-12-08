@@ -11,7 +11,7 @@ from pathlib import Path
 from utilitis.activeDisable import loadMonitorIface
 from utilitis.common import (
     RED, RESET, announce, requireTools, terminalAvailable,
-    isValidBssid, isValidChannel, isValidIface,
+    isValidBssid, isValidChannel, isValidIface, macVendor,
 )
 from utilitis.terminal import launchInTerminal
 
@@ -125,7 +125,12 @@ def _parseStations(csvFile: str):
         if not bssid or bssid == "(not associated)":
             continue
 
-        stations.append({"mac": mac, "pwr": row[pwrIdx].strip(), "packets": row[pkIdx].strip()})
+        stations.append({
+            "mac": mac,
+            "pwr": row[pwrIdx].strip(),
+            "packets": row[pkIdx].strip(),
+            "vendor": macVendor(mac),
+        })
 
     return stations
 
@@ -205,10 +210,11 @@ def scanClients(target):
 
 def _printClients(target, clients):
     print(f"\nCLIENTES EN {target['essid']}")
-    print(f"{'N.':<4} {'MAC':<20} {'PWR':<6} PAQUETES")
-    print("-" * 50)
+    print(f"{'N.':<4} {'MAC':<20} {'FABRICANTE':<16} {'PWR':<6} PAQUETES")
+    print("-" * 66)
     for i, cl in enumerate(clients, 1):
-        print(f"{i:<4} {cl['mac']:<20} {cl['pwr']:<6} {cl['packets']}")
+        vendor = macVendor(cl["mac"], maxLen=16) or "-"
+        print(f"{i:<4} {cl['mac']:<20} {vendor:<16} {cl['pwr']:<6} {cl['packets']}")
 
 
 def showClients(target):
