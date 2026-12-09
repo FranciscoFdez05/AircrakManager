@@ -252,20 +252,20 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
         ]
 
         # El banner, las lineas de estado, los separadores y el menu comparten un
-        # mismo ancho de bloque (el ancho real del contenido) y se centran juntos
-        # en la terminal, en vez de estirarse hasta el borde. Asi la interfaz no
-        # ocupa toda la ventana en pantallas anchas.
+        # mismo ancho de bloque (el ancho real del contenido) y quedan alineados a
+        # la izquierda, en vez de estirarse hasta el borde de la terminal. Asi la
+        # interfaz no ocupa toda la ventana en pantallas anchas.
         menuGap = 3
         leftWidth = max((visibleLen(line) for line in leftColumn), default=0)
         rightWidth = max((visibleLen(line) for line in rightColumn), default=0)
         menuWidth = leftWidth + menuGap + rightWidth
-        contentWidth = max(bannerWidth, menuWidth)
-        blockPad = max((termWidth - contentWidth) // 2, 0)
+        contentWidth = min(max(bannerWidth, menuWidth), termWidth)
+        blockPad = 0
         blockPrefix = " " * blockPad
 
-        # El banner se centra dentro del ancho de bloque y, con blockPad, el
-        # bloque entero queda centrado en la terminal.
-        bannerPad = blockPad + (contentWidth - bannerWidth) // 2
+        # El banner se centra dentro del ancho de bloque; el resto del bloque se
+        # alinea a la izquierda (blockPad = 0).
+        bannerPad = blockPad + max((contentWidth - bannerWidth) // 2, 0)
         for line in bannerLines:
             print(" " * bannerPad + line)
         print(" " * bannerPad + f"\033[90mv{__version__}\033[0m")
