@@ -8,6 +8,7 @@ import re
 import time
 import platform
 import sys
+import shutil
 
 # Importaciones modulos
 from utilitis.activeDisable import (
@@ -169,23 +170,31 @@ def main():
 
     while True:
         clearScreen()
-        print("""\033[91m
- █████╗ ██╗██████╗  ██████╗██████╗  █████╗  ██████╗██╗  ██╗   
-██╔══██╗██║██╔══██╗██╔════╝██╔══██╗██╔══██╗██╔════╝██║ ██╔╝   
-███████║██║██████╔╝██║     ██████╔╝███████║██║     █████╔╝    
-██╔══██║██║██╔══██╗██║     ██╔══██╗██╔══██║██║     ██╔═██╗    
-██║  ██║██║██║  ██║╚██████╗██║  ██║██║  ██║╚██████╗██║  ██╗   
-╚═╝  ╚═╝╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝   
-                                                              
-███╗   ███╗ █████╗ ███╗   ██╗ █████╗  ██████╗ ███████╗██████╗ 
+        # El banner y los separadores se centran y se extienden segun el ancho
+        # real de la terminal. Se calcula una sola vez por iteracion y se reutiliza
+        # para que el arte ASCII, la version y las lineas divisorias queden alineados.
+        termWidth = shutil.get_terminal_size((80, 24)).columns
+        banner = """\033[91m
+ █████╗ ██╗██████╗  ██████╗██████╗  █████╗  ██████╗██╗  ██╗
+██╔══██╗██║██╔══██╗██╔════╝██╔══██╗██╔══██╗██╔════╝██║ ██╔╝
+███████║██║██████╔╝██║     ██████╔╝███████║██║     █████╔╝
+██╔══██║██║██╔══██╗██║     ██╔══██╗██╔══██║██║     ██╔═██╗
+██║  ██║██║██║  ██║╚██████╗██║  ██║██║  ██║╚██████╗██║  ██╗
+╚═╝  ╚═╝╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝
+
+███╗   ███╗ █████╗ ███╗   ██╗ █████╗  ██████╗ ███████╗██████╗
 ████╗ ████║██╔══██╗████╗  ██║██╔══██╗██╔════╝ ██╔════╝██╔══██╗
 ██╔████╔██║███████║██╔██╗ ██║███████║██║  ███╗█████╗  ██████╔╝
 ██║╚██╔╝██║██╔══██║██║╚██╗██║██╔══██║██║   ██║██╔══╝  ██╔══██╗
 ██║ ╚═╝ ██║██║  ██║██║ ╚████║██║  ██║╚██████╔╝███████╗██║  ██║
-╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝     
-       github page : https://github.com/FranciscoFdez05 \033[0m
-        """)
-        print(f"\033[90m       v{__version__}\033[0m")
+╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝
+github page : https://github.com/FranciscoFdez05\033[0m"""
+        bannerLines = banner.split("\n")
+        bannerWidth = max((visibleLen(line) for line in bannerLines), default=0)
+        bannerPad = max((termWidth - bannerWidth) // 2, 0)
+        for line in bannerLines:
+            print(" " * bannerPad + line)
+        print(" " * bannerPad + f"\033[90mv{__version__}\033[0m")
 
 
         # 1. Mostrar la tarjeta de red (interfaz) seleccionada
@@ -242,7 +251,7 @@ def main():
             menuOption("17", "ARP spoofing / MITM en la red local"),
             menuHeader("CRACKING"),
             menuOption("18", "Crackear captura (aircrack-ng / hashcat)"),
-            "\033[95m--- ATAQUES AUTOMATIZADOS (cadenas completas) ---\033[0m",
+            menuHeader("ATAQUES AUTOMATIZADOS (cadenas completas)"),
             menuOption("19", "Ataques automatizados (cadenas completas)"),
             menuHeader("UTILIDADES"),
             menuOption("20", "Pruebas de estres (mdk4)"),
@@ -257,9 +266,9 @@ def main():
             menuOption("28", f"Ver / detener ataques activos{jobsLabel}"),
             menuOption("29", "Plugins (defensivo)"),
         ]
-        print("-------------")
+        print("-" * termWidth)
         renderTwoColumns(leftColumn, rightColumn)
-        print("-------------")
+        print("-" * termWidth)
 
         option = input("\n--> ").strip()
         
