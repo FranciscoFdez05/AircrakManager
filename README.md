@@ -12,28 +12,74 @@ sencillo para activar el modo monitor, explorar redes y listar clientes.
 
 ## Requisitos
 
-- Linux con una tarjeta WiFi compatible con modo monitor.
-- Python 3.
-- Dependencias del sistema (ver [requirements.txt](requirements.txt)):
-  ```bash
-  sudo apt install aircrack-ng iw iproute2 hcxdumptool hcxtools \
-                   reaver bully hostapd hostapd-wpe dnsmasq mdk4 \
-                   macchanger hashcat asleap tshark
-  ```
-  `aircrack-ng` ya incluye `airodump-ng`, `aireplay-ng`, `packetforge-ng` y
-  `wash`. El resto son opcionales según el ataque: `hcxdumptool`/`hcxtools`
-  (PMKID y export a hashcat), `reaver`/`bully` (WPS), `hostapd`/`dnsmasq`
-  (Evil Twin), `hostapd-wpe`/`asleap` (auditoría WPA-Enterprise), `ieee-data`
-  (fichero OUI para mostrar el fabricante de cada MAC; opcional, también lo
-  genera `sudo airodump-ng-oui-update`), `mdk4`
-  (estrés), `macchanger` (MAC aleatoria), `hashcat` (crack por GPU) y `tshark`
-  (detección automática de PMF/MFP en la auditoría WPA3). Cada opción avisa si
-  le falta una herramienta; la opción **17** muestra el estado.
-- Un emulador de terminal gráfico (`gnome-terminal`, `mate-terminal`,
-  `xfce4-terminal` o `x-terminal-emulator`).
-- Para el **Evil Twin** con deauth simultáneo se recomiendan **dos interfaces**
-  WiFi (una en modo AP, otra en monitor); el modo NAT necesita además una
-  interfaz con salida a internet.
+### Entorno
+
+- Linux con una tarjeta WiFi compatible con **modo monitor** (e inyección para
+  los ataques activos).
+- **Python 3** (ver dependencias de desarrollo en [requirements.txt](requirements.txt)).
+- Un **emulador de terminal gráfico** para las ventanas externas de escaneo y
+  ataque: `gnome-terminal`, `mate-terminal`, `xfce4-terminal`, `konsole`,
+  `xterm` o cualquier `x-terminal-emulator`.
+- Para el **Evil Twin** con deauth simultáneo y para el **downgrade WPA3** se
+  recomiendan **dos interfaces** WiFi (una en modo AP y otra en monitor); el
+  Evil Twin en modo NAT necesita además una interfaz con salida a internet.
+
+### Herramientas esenciales
+
+Imprescindibles para el flujo base (modo monitor, escaneo y captura de
+handshake). Sin ellas la herramienta no arranca su funcionalidad principal:
+
+```bash
+sudo apt install aircrack-ng iw iproute2
+```
+
+| Herramienta | Paquete apt | Para qué se usa |
+|-------------|-------------|-----------------|
+| `airodump-ng` | `aircrack-ng` | Escaneo de redes y captura de tráfico/handshake |
+| `aireplay-ng` | `aircrack-ng` | Deautenticación e inyección de paquetes |
+| `aircrack-ng` | `aircrack-ng` | Cracking de claves WEP/WPA por CPU |
+| `packetforge-ng` | `aircrack-ng` | WEP: forjar paquetes ARP desde el keystream |
+| `iw` | `iw` | Gestión de la interfaz inalámbrica (modo monitor) |
+| `ip` | `iproute2` | Gestión de la interfaz y enrutado |
+
+### Herramientas opcionales
+
+Cada ataque avisa si le falta su herramienta; instala solo las que vayas a
+usar. La opción **17** del menú muestra el estado de todas:
+
+```bash
+sudo apt install reaver bully hcxdumptool hcxtools hashcat \
+                 hostapd dnsmasq hostapd-wpe asleap \
+                 mdk4 macchanger dsniff tshark ieee-data
+```
+
+| Categoría | Herramienta | Paquete apt | Para qué se usa |
+|-----------|-------------|-------------|-----------------|
+| WPS | `wash` | `reaver` | Escaneo de redes con WPS activo |
+| WPS | `reaver` | `reaver` | Ataque WPS: Pixie-Dust y bruteforce de PIN |
+| WPS | `bully` | `bully` | Ataque WPS alternativo a reaver |
+| PMKID | `hcxdumptool` | `hcxdumptool` | Captura de PMKID sin clientes conectados |
+| PMKID | `hcxpcapngtool` | `hcxtools` | Conversión de la captura al formato hashcat 22000 |
+| Cracking | `hashcat` | `hashcat` | Cracking por GPU (formato 22000) |
+| Evil Twin | `hostapd` | `hostapd` | Levantar el AP falso (gemelo) |
+| Evil Twin | `dnsmasq` | `dnsmasq` | Servidor DHCP/DNS del portal cautivo |
+| Enterprise | `hostapd-wpe` | `hostapd-wpe` | RADIUS falso y captura de credenciales EAP |
+| Enterprise | `asleap` | `asleap` | Crack de MSCHAPv2 capturado (alternativo) |
+| WPA3 | `tshark` | `tshark` | Detección de PMF/MFP leyendo los beacons |
+| WPA3 | `dragondrain` | *(compilar)* | DoS por flood de commits SAE (no empaquetado) |
+| Estrés | `mdk4` | `mdk4` | Pruebas de estrés y resiliencia (beacon/DoS) |
+| MITM LAN | `arpspoof` | `dsniff` | ARP spoofing / MITM en la red local (managed) |
+| Anonimato | `macchanger` | `macchanger` | Randomizar la MAC de la interfaz |
+| Fabricante | *(fichero OUI)* | `ieee-data` | Mostrar el fabricante de cada MAC por su OUI |
+
+Notas sobre las opcionales:
+
+- **OUI / fabricante:** basta con el fichero de `ieee-data`; si no está, también
+  lo genera `sudo airodump-ng-oui-update`. Sin él, la columna de fabricante
+  queda vacía y el resto funciona igual.
+- **`dragondrain`** (DoS del SAE en WPA3) no viene empaquetado: hay que compilar
+  [`vanhoefm/dragondrain-and-time`](https://github.com/vanhoefm/dragondrain-and-time).
+  Si no está, la opción usa `mdk4` como aproximación claramente etiquetada.
 
 ## Uso
 
@@ -45,6 +91,12 @@ El script solicita privilegios de superusuario automáticamente si no los tiene.
 
 ### Menú
 
+Las opciones están agrupadas por fase de la auditoría. Las de la sección de
+ataque a la red requieren haber seleccionado un objetivo (opción 4) con el modo
+monitor activo.
+
+**Interfaz y objetivo**
+
 | Opción | Acción |
 |--------|--------|
 | 1 | Activar modo monitor (opcionalmente randomiza la MAC) |
@@ -52,6 +104,12 @@ El script solicita privilegios de superusuario automáticamente si no los tiene.
 | 3 | Mostrar redes en una terminal externa (visual) |
 | 4 | Explorar redes y seleccionar un objetivo (con fabricante por OUI) |
 | 5 | Ver los clientes conectados a la red seleccionada (con fabricante por OUI) |
+| 28 | Mapa de reconocimiento: redes y clientes asociados en un grafo interactivo (HTML) |
+
+**Ataques a la red** (requieren objetivo)
+
+| Opción | Acción |
+|--------|--------|
 | 6 | Capturar handshake WPA/WPA2 (airodump + deauth) |
 | 7 | Ataque PMKID sin clientes (hcxdumptool) |
 | 8 | Deautenticación masiva / broadcast contra el AP |
@@ -60,21 +118,36 @@ El script solicita privilegios de superusuario automáticamente si no los tiene.
 | 11 | Evil Twin / AP falso (portal cautivo por plantillas o NAT) |
 | 25 | Auditoría WPA-Enterprise / EAP (RADIUS falso con hostapd-wpe) |
 | 27 | Auditoría WPA3 / SAE: pruebas de robustez (ver abajo) |
+
+**Ataque a cliente y automatización**
+
+| Opción | Acción |
+|--------|--------|
 | 12 | Deautenticar un cliente concreto de la red |
+| 24 | ARP spoofing / MITM en la red local (modo *managed*) |
+| 26 | Ataques automatizados: cadenas completas (ver abajo) |
+
+**Capturas y cracking**
+
+| Opción | Acción |
+|--------|--------|
 | 13 | Escanear redes con WPS activo (wash) |
 | 14 | Crackear una captura (aircrack-ng o hashcat) |
-| 15 | Pruebas de estrés/resiliencia (mdk4) |
 | 16 | Gestionar capturas (listar / borrar / renombrar) |
+| 20 | Analizar una captura y generar informe de auditoría |
+
+**Diagnóstico y defensa**
+
+| Opción | Acción |
+|--------|--------|
+| 15 | Pruebas de estrés/resiliencia (mdk4) |
 | 17 | Estado de dependencias del sistema |
 | 18 | Test de inyección de la interfaz (aireplay-ng --test) |
 | 19 | Diagnóstico / precheck del entorno |
-| 20 | Analizar una captura y generar informe de auditoría |
 | 21 | Recomendaciones de hardening del objetivo |
 | 22 | Menú de plugins (defensivo) |
 | 23 | Ver / detener los ataques en segundo plano |
-| 24 | ARP spoofing / MITM en la red local (modo *managed*) |
-| 26 | Ataques automatizados: cadenas completas (ver abajo) |
-| 28 | Mapa de reconocimiento: redes y clientes asociados en un grafo interactivo (HTML) |
+| 29 | Buscar actualizaciones / actualizar (git pull) |
 | 0 | Salir (ofrece desactivar el modo monitor) |
 
 La opción **26** agrupa flujos encadenados de principio a fin con mínima
@@ -117,11 +190,10 @@ de recuperar la passphrase:
 `vanhoefm/dragondrain-and-time`); el resto reutiliza `aircrack-ng`, `hostapd` y
 `mdk4`. Todas las pruebas son para auditorías autorizadas.
 
-Las opciones 6-12 requieren haber seleccionado un objetivo (opción 4) con el
-modo monitor activo. Las capturas se guardan en `captures/` y pueden crackearse
-con la opción 14 (por CPU con aircrack-ng o por GPU con hashcat en formato
-22000). Las opciones **11 (Evil Twin)** y **15 (mdk4)** son disruptivas: úsalas
-solo con autorización expresa.
+Las capturas se guardan en `captures/` y pueden crackearse con la opción 14
+(por CPU con aircrack-ng o por GPU con hashcat en formato 22000). Las opciones
+**11 (Evil Twin)** y **15 (mdk4)** son disruptivas: úsalas solo con autorización
+expresa.
 
 ## Estructura
 
@@ -131,6 +203,7 @@ utilitis/
   activeDisable.py       Modo monitor + randomización de MAC
   showNetworks.py        Escaneo y exploración de redes
   showClients.py         Listado y selección de clientes
+  recon.py               Mapa de reconocimiento: grafo redes-clientes en HTML
   terminal.py            Utilidades para lanzar terminales externas
   common.py              Colores, rutas, chequeo de dependencias, canal
   attacks.py             Deauth, handshake y PMKID
@@ -145,6 +218,7 @@ utilitis/
   dos.py                 Pruebas de estrés con mdk4
   crack.py               Cracking con aircrack-ng y hashcat
   capturesMgr.py         Gestor del directorio de capturas
+  updater.py             Buscar actualizaciones y actualizar (git pull)
 plugins/
   portals/               Plantillas HTML de portal cautivo (una por archivo)
 config/

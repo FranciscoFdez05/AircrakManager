@@ -46,6 +46,7 @@ from utilitis.auditReport import auditCapturesMenu
 from utilitis.hardening import recommendForNetwork
 from utilitis.plugins import pluginsMenu
 from utilitis.jobs import jobsMenu, activeJobsCount
+from utilitis.updater import updateMenu
 
 # Plugins menu is loaded dynamically from plugins/
 
@@ -115,7 +116,7 @@ def main():
 ██╔████╔██║███████║██╔██╗ ██║███████║██║  ███╗█████╗  ██████╔╝
 ██║╚██╔╝██║██╔══██║██║╚██╗██║██╔══██║██║   ██║██╔══╝  ██╔══██╗
 ██║ ╚═╝ ██║██║  ██║██║ ╚████║██║  ██║╚██████╔╝███████╗██║  ██║
-╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚══════╝╚═╝  ╚═╝       
+╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝     
        github page : https://github.com/FranciscoFdez05 \033[0m
         """)
         print(f"\033[90m       v{__version__}\033[0m")
@@ -165,6 +166,7 @@ def main():
         print("19. Diagnostico / precheck del entorno")
         print("20. Analizar captura y generar informe")
         print("21. Recomendaciones de hardening del objetivo")
+        print("29. Buscar actualizaciones / actualizar")
         print("\033[90m--- ATAQUE A LA LAN (MITM, requiere modo managed) ---\033[0m")
         print("24. ARP spoofing / MITM en la red local")
         print("\033[95m--- ATAQUES AUTOMATIZADOS (cadenas completas) ---\033[0m")
@@ -353,6 +355,10 @@ def main():
 
         elif option == "26":
             autoAttacksMenu(target_nw)
+
+        elif option == "29":
+            updateMenu(__version__)
+            input("\nPresiona ENTER para continuar...")
 
         else:
             print("Opción no válida.")

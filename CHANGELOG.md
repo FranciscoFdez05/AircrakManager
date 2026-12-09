@@ -43,6 +43,10 @@ auditorías de WPA3 y WPA-Enterprise.
   puntuación y clasificación de seguridad, parseo de CSV de `airodump-ng`,
   resolución de fabricante por OUI, grafo y escapado HTML del mapa de
   reconocimiento, y generación del `hostapd.conf` de la auditoría WPA3.
+- Comprobación de versión y actualización (opción 29): compara la versión local
+  (SemVer) con la última release o tag publicado en GitHub y, si el clon es un
+  repositorio git, ofrece actualizar con `git pull --ff-only` tras verificar que
+  no haya cambios locales sin guardar. Usa solo la biblioteca estándar.
 
 ### Seguridad
 
