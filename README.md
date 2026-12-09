@@ -95,7 +95,7 @@ Las opciones están agrupadas por fase de la auditoría. Las de la sección de
 ataque a la red requieren haber seleccionado un objetivo (opción 4) con el modo
 monitor activo.
 
-**Interfaz y objetivo**
+**Interfaz y reconocimiento**
 
 | Opción | Acción |
 |--------|--------|
@@ -104,53 +104,53 @@ monitor activo.
 | 3 | Mostrar redes en una terminal externa (visual) |
 | 4 | Explorar redes y seleccionar un objetivo (con fabricante por OUI) |
 | 5 | Ver los clientes conectados a la red seleccionada (con fabricante por OUI) |
-| 28 | Mapa de reconocimiento: redes y clientes asociados en un grafo interactivo (HTML). Modo normal (pasivo) o avanzado (revela redes ocultas con deauth + captura de reasociación) |
+| 6 | Mapa de reconocimiento: redes y clientes en un grafo interactivo que se actualiza en vivo en el navegador según aparecen (servidor HTTP local en `127.0.0.1`). Cada cliente muestra fabricante (OUI), ESSIDs que sondea y primera/última vez visto. Al terminar guarda el informe estático en `captures/`. Modo normal (pasivo) o avanzado (revela redes ocultas con deauth + captura de reasociación) |
+| 7 | Escanear redes con WPS activo (wash) |
 
 **Ataques a la red** (requieren objetivo)
 
 | Opción | Acción |
 |--------|--------|
-| 6 | Capturar handshake WPA/WPA2 (airodump + deauth) |
-| 7 | Ataque PMKID sin clientes (hcxdumptool) |
-| 8 | Deautenticación masiva / broadcast contra el AP |
-| 9 | Ataque WPS: Pixie-Dust / bruteforce (reaver, bully) |
-| 10 | Suite WEP: ARP replay, chopchop, fragmentation, caffe-latte, hirte |
-| 11 | Evil Twin / AP falso (portal cautivo por plantillas o NAT) |
-| 25 | Auditoría WPA-Enterprise / EAP (RADIUS falso con hostapd-wpe) |
-| 27 | Auditoría WPA3 / SAE: pruebas de robustez (ver abajo) |
+| 8 | Capturar handshake WPA/WPA2 (airodump + deauth) |
+| 9 | Ataque PMKID sin clientes (hcxdumptool) |
+| 10 | Deautenticación masiva / broadcast contra el AP |
+| 11 | Ataque WPS: Pixie-Dust / bruteforce (reaver, bully) |
+| 12 | Suite WEP: ARP replay, chopchop, fragmentation, caffe-latte, hirte |
+| 13 | Evil Twin / AP falso (portal cautivo por plantillas o NAT) |
+| 14 | Auditoría WPA-Enterprise / EAP (RADIUS falso con hostapd-wpe) |
+| 15 | Auditoría WPA3 / SAE: pruebas de robustez (ver abajo) |
 
-**Ataque a cliente y automatización**
+**Ataque a cliente, LAN y automatización**
 
 | Opción | Acción |
 |--------|--------|
-| 12 | Deautenticar un cliente concreto de la red |
-| 24 | ARP spoofing / MITM en la red local (modo *managed*) |
-| 26 | Ataques automatizados: cadenas completas (ver abajo) |
+| 16 | Deautenticar un cliente concreto de la red |
+| 17 | ARP spoofing / MITM en la red local (modo *managed*) |
+| 19 | Ataques automatizados: cadenas completas (ver abajo) |
 
 **Capturas y cracking**
 
 | Opción | Acción |
 |--------|--------|
-| 13 | Escanear redes con WPS activo (wash) |
-| 14 | Crackear una captura (aircrack-ng o hashcat) |
-| 16 | Gestionar capturas (listar / borrar / renombrar) |
-| 20 | Analizar una captura y generar informe de auditoría |
+| 18 | Crackear una captura (aircrack-ng o hashcat) |
+| 21 | Gestionar capturas (listar / borrar / renombrar) |
+| 22 | Analizar una captura y generar informe de auditoría |
 
-**Diagnóstico y defensa**
+**Diagnóstico, defensa y gestión**
 
 | Opción | Acción |
 |--------|--------|
-| 15 | Pruebas de estrés/resiliencia (mdk4) |
-| 17 | Estado de dependencias del sistema |
-| 18 | Test de inyección de la interfaz (aireplay-ng --test) |
-| 19 | Diagnóstico / precheck del entorno |
-| 21 | Recomendaciones de hardening del objetivo |
-| 22 | Menú de plugins (defensivo) |
-| 23 | Ver / detener los ataques en segundo plano |
-| 29 | Buscar actualizaciones / actualizar (git pull) |
+| 20 | Pruebas de estrés/resiliencia (mdk4) |
+| 23 | Recomendaciones de hardening del objetivo |
+| 24 | Estado de dependencias del sistema |
+| 25 | Test de inyección de la interfaz (aireplay-ng --test) |
+| 26 | Diagnóstico / precheck del entorno |
+| 27 | Buscar actualizaciones / actualizar (git pull) |
+| 28 | Ver / detener los ataques en segundo plano |
+| 29 | Menú de plugins (defensivo) |
 | 0 | Salir (ofrece desactivar el modo monitor) |
 
-La opción **26** agrupa flujos encadenados de principio a fin con mínima
+La opción **19** agrupa flujos encadenados de principio a fin con mínima
 intervención, reutilizando los módulos anteriores:
 
 - **Auto handshake WPA/WPA2 + crack:** captura con deauth continuo, detecta el
@@ -174,7 +174,7 @@ de recuperar la passphrase:
   Enterprise) y explica la superficie real.
 - **Resistencia a deauth (PMF):** lee el beacon con `tshark` para dar un
   veredicto objetivo (PMF obligatorio / soportado / ausente) y lanza un deauth
-  continuo para confirmarlo. La prueba se gestiona desde la opción 23.
+  continuo para confirmarlo. La prueba se gestiona desde la opción 28.
 - **Downgrade de modo transición:** rogue AP solo-WPA2 con el mismo ESSID para
   que un cliente compatible se degrade y entregue un handshake WPA2 crackeable.
   Necesita **dos interfaces** (una en modo AP, otra en monitor).
@@ -182,7 +182,7 @@ de recuperar la passphrase:
   crackeo offline.
 - **DoS del SAE:** flood de commits SAE con `dragondrain` (CVE-2019-9495); si no
   está, usa `mdk4` como aproximación claramente etiquetada. Prueba de
-  disponibilidad disruptiva, gestionable desde la opción 23.
+  disponibilidad disruptiva, gestionable desde la opción 28.
 - **Dragonblood:** información sobre los canales laterales (CVE-2019-9494/9496),
   ya parcheados en implementaciones modernas; no ejecuta el ataque.
 
@@ -190,9 +190,9 @@ de recuperar la passphrase:
 `vanhoefm/dragondrain-and-time`); el resto reutiliza `aircrack-ng`, `hostapd` y
 `mdk4`. Todas las pruebas son para auditorías autorizadas.
 
-Las capturas se guardan en `captures/` y pueden crackearse con la opción 14
+Las capturas se guardan en `captures/` y pueden crackearse con la opción 18
 (por CPU con aircrack-ng o por GPU con hashcat en formato 22000). Las opciones
-**11 (Evil Twin)** y **15 (mdk4)** son disruptivas: úsalas solo con autorización
+**13 (Evil Twin)** y **20 (mdk4)** son disruptivas: úsalas solo con autorización
 expresa.
 
 ## Estructura

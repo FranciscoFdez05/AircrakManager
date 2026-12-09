@@ -20,12 +20,14 @@ import os
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 import webbrowser
 from collections import Counter
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from utilitis.activeDisable import loadMonitorIface
 from utilitis.common import (
@@ -35,6 +37,7 @@ from utilitis.common import (
     RESET,
     announce,
     capturesPath,
+    macVendor,
     requireTools,
     isValidBssid,
     isValidChannel,
@@ -54,7 +57,9 @@ def _parseReconCsv(csvFile: str):
     A diferencia de ``showNetworks._parseAirodumpCsv``, que solo cuenta cuantos
     clientes tiene cada BSSID, aqui se devuelve cada estacion con el BSSID al
     que esta asociada, que es justo lo que necesita el grafo para enlazar cada
-    usuario con su red.
+    usuario con su red. Ademas se conservan los campos informativos del
+    dispositivo (ESSIDs sondeados, primera y ultima vez visto) para enriquecer
+    el detalle de cada cliente en el mapa.
 
     Args:
         csvFile: Ruta del CSV generado por airodump-ng (una sola seccion de APs
@@ -65,7 +70,9 @@ def _parseReconCsv(csvFile: str):
         - ``networks``: lista de dicts con ``bssid``, ``ch``, ``pwr``,
           ``essid`` y, si estan presentes, ``privacy``, ``cipher`` y ``auth``.
         - ``stations``: lista de dicts con ``mac``, ``bssid`` (AP asociado),
-          ``pwr`` y ``packets``. Se descartan las estaciones no asociadas.
+          ``pwr``, ``packets`` y, si estan presentes, ``probes``,
+          ``firstSeen`` y ``lastSeen``. Se descartan las estaciones no
+          asociadas.
         Si el CSV no se puede leer, devuelve ``([], [])``.
     """
     try:
@@ -136,6 +143,9 @@ def _parseReconCsv(csvFile: str):
             bssidIdx = _idx(stHeader, "bssid")
             pwrIdx = _idx(stHeader, "power")
             pkIdx = _idx(stHeader, "# packets")
+            firstIdx = _idx(stHeader, "first time seen")
+            lastIdx = _idx(stHeader, "last time seen")
+            probesIdx = _idx(stHeader, "probes")
             if min(macIdx, bssidIdx) < 0:
                 continue
             if len(row) <= max(macIdx, bssidIdx):
@@ -153,6 +163,17 @@ def _parseReconCsv(csvFile: str):
                 station["pwr"] = row[pwrIdx].strip()
             if pkIdx >= 0 and len(row) > pkIdx:
                 station["packets"] = row[pkIdx].strip()
+            if firstIdx >= 0 and len(row) > firstIdx:
+                station["firstSeen"] = row[firstIdx].strip()
+            if lastIdx >= 0 and len(row) > lastIdx:
+                station["lastSeen"] = row[lastIdx].strip()
+            # La columna Probes es la ultima y airodump separa cada ESSID
+            # sondeado con comas, por lo que csv.reader la parte en varias
+            # celdas: se reconstruye uniendo todo lo que queda desde su indice.
+            if probesIdx >= 0 and len(row) > probesIdx:
+                probes = ", ".join(c.strip() for c in row[probesIdx:] if c.strip())
+                if probes:
+                    station["probes"] = probes
             stations.append(station)
 
     networks = [n for n in networks if n.get("bssid")]
@@ -188,6 +209,11 @@ def _securityTier(net: dict) -> str:
 def buildReconGraph(networks: list, stations: list) -> dict:
     """Construye la estructura de nodos y aristas del grafo a partir del escaneo.
 
+    Cada nodo se enriquece con el fabricante resuelto por OUI (:func:`macVendor`)
+    y, en el caso de los clientes, con la informacion del dispositivo (ESSIDs
+    sondeados, primera y ultima vez visto) y la etiqueta de la red a la que
+    estan asociados.
+
     Args:
         networks: Redes parseadas por :func:`_parseReconCsv`.
         stations: Estaciones parseadas por :func:`_parseReconCsv`, cada una con
@@ -215,6 +241,7 @@ def buildReconGraph(networks: list, stations: list) -> dict:
             "kind": "ap",
             "label": net.get("essid") or bssid,
             "bssid": bssid,
+            "vendor": macVendor(bssid),
             "ch": net.get("ch", ""),
             "pwr": net.get("pwr", ""),
             "security": security or "?",
@@ -236,8 +263,13 @@ def buildReconGraph(networks: list, stations: list) -> dict:
             "kind": "client",
             "label": mac,
             "mac": mac,
+            "vendor": macVendor(mac),
             "pwr": st.get("pwr", ""),
             "packets": st.get("packets", ""),
+            "probes": st.get("probes", ""),
+            "firstSeen": st.get("firstSeen", ""),
+            "lastSeen": st.get("lastSeen", ""),
+            "ap": apById[bssid]["label"],
         })
         links.append({"source": mac, "target": bssid})
         apById[bssid]["clients"] += 1
@@ -248,8 +280,10 @@ def buildReconGraph(networks: list, stations: list) -> dict:
 # Plantilla del informe. El grafo usa una simulacion force-directed propia en
 # JavaScript puro (sin librerias ni CDN) para que el HTML sea autocontenido y
 # funcione sin conexion. El token __RECON_DATA__ se sustituye por los datos en
-# JSON; se usa .replace en vez de un f-string para no tener que escapar las
-# llaves del JS.
+# JSON y __LIVE_ENDPOINT__ por la ruta de refresco en vivo (vacia en el informe
+# estatico); se usa .replace en vez de un f-string para no tener que escapar
+# las llaves del JS. Si __LIVE_ENDPOINT__ no esta vacio, la pagina hace polling
+# de esa ruta y fusiona los nodos nuevos sin recolocar los ya dibujados.
 _HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -266,15 +300,33 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     background: rgba(13,17,23,.85); border-bottom: 1px solid #21262d; z-index: 10; }
   #hud h1 { font-size: 15px; margin: 0; font-weight: 600; }
   #hud .meta { font-size: 12px; color: #8b949e; }
+  #hud .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+    color: #3fb950; }
+  #hud .live.off { color: #8b949e; }
+  #hud .live .pulse { width: 9px; height: 9px; border-radius: 50%; background: #3fb950; }
+  #hud .live.on .pulse { animation: pulse 1.1s ease-in-out infinite; }
+  #hud .live.off .pulse { background: #6e7681; }
+  @keyframes pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
   #hud .legend { display: flex; gap: 12px; margin-left: auto; font-size: 12px; flex-wrap: wrap; }
   #hud .legend span { display: inline-flex; align-items: center; gap: 5px; }
   #hud .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
   #graph { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
   #tip { position: fixed; pointer-events: none; z-index: 20; display: none;
     background: #161b22; border: 1px solid #30363d; border-radius: 6px;
-    padding: 8px 10px; font-size: 12px; max-width: 280px; line-height: 1.5;
+    padding: 8px 10px; font-size: 12px; max-width: 300px; line-height: 1.5;
     box-shadow: 0 6px 20px rgba(0,0,0,.5); }
-  #tip b { color: #f0f6fc; }
+  #tip b, #panel b { color: #f0f6fc; }
+  #panel { position: fixed; top: 58px; right: 14px; width: 300px; z-index: 15;
+    display: none; background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+    padding: 12px 14px; font-size: 12px; line-height: 1.6;
+    box-shadow: 0 10px 30px rgba(0,0,0,.6); max-height: 80vh; overflow: auto; }
+  #panel .close { position: absolute; top: 8px; right: 10px; cursor: pointer;
+    color: #8b949e; font-size: 15px; }
+  #panel .row { display: flex; gap: 8px; }
+  #panel .row .k { color: #8b949e; min-width: 92px; }
+  #panel .row .v { color: #e6edf3; word-break: break-word; }
+  #saved { position: fixed; bottom: 34px; left: 16px; right: 16px; font-size: 11px;
+    color: #8b949e; display: none; }
   #hint { position: fixed; bottom: 10px; left: 16px; font-size: 11px; color: #6e7681; }
   text { font-family: inherit; }
 </style>
@@ -282,6 +334,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <body>
 <div id="hud">
   <h1>Mapa de reconocimiento</h1>
+  <span class="live off" id="live"><i class="pulse"></i><span id="liveText">En espera</span></span>
   <span class="meta" id="meta"></span>
   <div class="legend">
     <span><i class="dot" style="background:#f85149"></i>Abierta / WEP</span>
@@ -293,9 +346,13 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 </div>
 <svg id="graph"></svg>
 <div id="tip"></div>
-<div id="hint">Arrastra los nodos. Rueda = zoom. Arrastra el fondo = mover.</div>
+<div id="panel"><span class="close" id="panelClose">x</span><div id="panelBody"></div></div>
+<div id="saved"></div>
+<div id="hint">Arrastra los nodos. Clic = detalle. Rueda = zoom. Arrastra el fondo = mover.</div>
 <script>
 const DATA = __RECON_DATA__;
+const LIVE = "__LIVE_ENDPOINT__";
+const POLL_MS = 1500;
 
 const TIER_COLOR = {
   open: "#f85149", wep: "#f85149", wpa: "#d29922", wpa2: "#d29922",
@@ -305,31 +362,23 @@ const CLIENT_COLOR = "#58a6ff";
 
 const svg = document.getElementById("graph");
 const tip = document.getElementById("tip");
+const panel = document.getElementById("panel");
+const panelBody = document.getElementById("panelBody");
+const liveEl = document.getElementById("live");
+const liveText = document.getElementById("liveText");
+const savedEl = document.getElementById("saved");
 const NS = "http://www.w3.org/2000/svg";
 
 let width = window.innerWidth, height = window.innerHeight;
-const nodes = DATA.nodes.map(n => Object.assign({}, n));
-const byId = {};
-nodes.forEach(n => { byId[n.id] = n; });
-const links = DATA.links
-  .map(l => ({ source: byId[l.source], target: byId[l.target] }))
-  .filter(l => l.source && l.target);
 
-const apCount = nodes.filter(n => n.kind === "ap").length;
-const clientCount = nodes.filter(n => n.kind === "client").length;
-document.getElementById("meta").textContent =
-  apCount + " redes . " + clientCount + " clientes . " + DATA.generated;
+// Estado del grafo: se mantiene por id para poder fusionar los datos que
+// llegan en cada refresco sin recrear ni recolocar los nodos ya dibujados.
+const nodes = [];
+const links = [];
+const nodeById = new Map();
+const linkSeen = new Set();
+let pinned = null;
 
-// Posicion inicial dispersa alrededor del centro.
-nodes.forEach((n, i) => {
-  const a = (i / nodes.length) * Math.PI * 2;
-  const r = n.kind === "ap" ? 120 : 260;
-  n.x = width / 2 + Math.cos(a) * r + (Math.random() - 0.5) * 40;
-  n.y = height / 2 + Math.sin(a) * r + (Math.random() - 0.5) * 40;
-  n.vx = 0; n.vy = 0;
-});
-
-// Grupo con transform para zoom/pan.
 const viewport = document.createElementNS(NS, "g");
 svg.appendChild(viewport);
 const linkLayer = document.createElementNS(NS, "g");
@@ -342,41 +391,169 @@ function applyTransform() {
   viewport.setAttribute("transform", `translate(${tx},${ty}) scale(${scale})`);
 }
 
-const linkEls = links.map(l => {
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function nodeRadius(n) {
+  return n.kind === "ap" ? Math.min(22, 11 + (n.clients || 0) * 2) : 5;
+}
+function nodeColor(n) {
+  return n.kind === "ap" ? (TIER_COLOR[n.tier] || "#8b949e") : CLIENT_COLOR;
+}
+function clientLabel(n) {
+  if (n.vendor && n.vendor !== "(aleatoria)") return n.vendor;
+  return (n.mac || "").slice(-8);
+}
+
+// --- Alta, actualizacion y fusion de nodos y enlaces -----------------------
+function applyVisual(n) {
+  const r = nodeRadius(n);
+  n.r = r;
+  n.__c.setAttribute("r", r);
+  n.__c.setAttribute("fill", nodeColor(n));
+  if (n.__t) {
+    n.__t.textContent = n.kind === "ap" ? n.label : clientLabel(n);
+    n.__t.setAttribute("dy", r + (n.kind === "ap" ? 13 : 11));
+  }
+}
+
+function addNode(d) {
+  const n = Object.assign({}, d);
+  n.x = width / 2 + (Math.random() - 0.5) * 140;
+  n.y = height / 2 + (Math.random() - 0.5) * 140;
+  n.vx = 0; n.vy = 0;
+
+  const g = document.createElementNS(NS, "g");
+  g.style.cursor = "grab";
+  const c = document.createElementNS(NS, "circle");
+  c.setAttribute("stroke", "#0d1117");
+  c.setAttribute("stroke-width", n.kind === "ap" ? "2" : "1");
+  g.appendChild(c);
+  const t = document.createElementNS(NS, "text");
+  t.setAttribute("fill", n.kind === "ap" ? "#e6edf3" : "#7d8590");
+  t.setAttribute("font-size", n.kind === "ap" ? "11" : "9");
+  t.setAttribute("text-anchor", "middle");
+  g.appendChild(t);
+  n.__g = g; n.__c = c; n.__t = t;
+  applyVisual(n);
+  nodeLayer.appendChild(g);
+  bindDrag(g, n);
+  bindTip(g, n);
+  bindClick(g, n);
+
+  nodes.push(n);
+  nodeById.set(n.id, n);
+  alpha = Math.max(alpha, 0.6);
+  return n;
+}
+
+function updateNode(n, d) {
+  n.clients = d.clients; n.pwr = d.pwr; n.packets = d.packets;
+  n.probes = d.probes; n.firstSeen = d.firstSeen; n.lastSeen = d.lastSeen;
+  n.tier = d.tier; n.security = d.security; n.vendor = d.vendor;
+  if (d.label) n.label = d.label;
+  if (d.ap) n.ap = d.ap;
+  applyVisual(n);
+  if (pinned === n) renderPanel(n);
+}
+
+function addLink(d) {
+  const key = d.source + "|" + d.target;
+  if (linkSeen.has(key)) return;
+  const s = nodeById.get(d.source), t = nodeById.get(d.target);
+  if (!s || !t) return;
+  linkSeen.add(key);
   const line = document.createElementNS(NS, "line");
   line.setAttribute("stroke", "#30363d");
   line.setAttribute("stroke-width", "1");
   linkLayer.appendChild(line);
-  return line;
-});
-
-const nodeEls = nodes.map(n => {
-  const g = document.createElementNS(NS, "g");
-  g.style.cursor = "grab";
-  const c = document.createElementNS(NS, "circle");
-  const radius = n.kind === "ap" ? Math.min(22, 11 + (n.clients || 0) * 2) : 5;
-  n.r = radius;
-  c.setAttribute("r", radius);
-  c.setAttribute("fill", n.kind === "ap" ? (TIER_COLOR[n.tier] || "#8b949e") : CLIENT_COLOR);
-  c.setAttribute("stroke", "#0d1117");
-  c.setAttribute("stroke-width", n.kind === "ap" ? "2" : "1");
-  g.appendChild(c);
-  if (n.kind === "ap") {
-    const t = document.createElementNS(NS, "text");
-    t.textContent = n.label;
-    t.setAttribute("fill", "#e6edf3");
-    t.setAttribute("font-size", "11");
-    t.setAttribute("text-anchor", "middle");
-    t.setAttribute("dy", radius + 13);
-    g.appendChild(t);
+  links.push({ source: s, target: t, __el: line });
+  // Un cliente aparece junto a su AP la primera vez que se conoce el enlace,
+  // asi la incorporacion en vivo se ve natural en lugar de saltar desde el
+  // centro.
+  if (s.kind === "client") {
+    s.x = t.x + (Math.random() - 0.5) * 70;
+    s.y = t.y + (Math.random() - 0.5) * 70;
   }
-  nodeLayer.appendChild(g);
-  bindDrag(g, n);
-  bindTip(g, n);
-  return g;
-});
+  alpha = Math.max(alpha, 0.6);
+}
 
-// --- Simulacion force-directed sencilla -----------------------------------
+function applyData(d) {
+  (d.nodes || []).forEach(nd => {
+    const ex = nodeById.get(nd.id);
+    if (ex) updateNode(ex, nd); else addNode(nd);
+  });
+  (d.links || []).forEach(addLink);
+  updateHud(d);
+}
+
+function updateHud(d) {
+  const apCount = nodes.filter(n => n.kind === "ap").length;
+  const clientCount = nodes.filter(n => n.kind === "client").length;
+  const counts = apCount + " redes . " + clientCount + " clientes";
+  if (d.scanning) {
+    liveEl.className = "live on";
+    liveText.textContent = "Escaneando " + (d.elapsed || 0) + "s";
+    document.getElementById("meta").textContent = counts;
+  } else {
+    liveEl.className = "live off";
+    liveText.textContent = LIVE ? "Finalizado" : "Informe";
+    document.getElementById("meta").textContent =
+      counts + (d.generated ? " . " + d.generated : "");
+    if (d.savedPath) {
+      savedEl.textContent = "Informe guardado en: " + d.savedPath;
+      savedEl.style.display = "block";
+    }
+  }
+}
+
+// --- Panel de detalle -------------------------------------------------------
+function row(k, v) {
+  return '<div class="row"><span class="k">' + esc(k) +
+    '</span><span class="v">' + esc(v || "-") + '</span></div>';
+}
+
+function detailHtml(n) {
+  if (n.kind === "ap") {
+    return "<b>" + esc(n.label) + "</b>" +
+      row("BSSID", n.bssid) +
+      row("Fabricante", n.vendor) +
+      row("Canal", n.ch) +
+      row("Senal", (n.pwr || "?") + " dBm") +
+      row("Seguridad", n.security) +
+      row("Clientes", String(n.clients));
+  }
+  return "<b>Cliente</b>" +
+    row("Fabricante", n.vendor) +
+    row("MAC", n.mac) +
+    row("Red", n.ap) +
+    row("Senal", (n.pwr || "?") + " dBm") +
+    row("Paquetes", n.packets) +
+    row("Primera vez", n.firstSeen) +
+    row("Ultima vez", n.lastSeen) +
+    row("Sondea", n.probes);
+}
+
+function renderPanel(n) {
+  panelBody.innerHTML = detailHtml(n);
+}
+
+function pin(n) {
+  pinned = n;
+  renderPanel(n);
+  panel.style.display = "block";
+}
+
+function unpin() {
+  pinned = null;
+  panel.style.display = "none";
+}
+
+document.getElementById("panelClose").addEventListener("click", unpin);
+
+// --- Simulacion force-directed sencilla ------------------------------------
 const REPULSION = 5200;
 const SPRING = 0.015;
 const LINK_LEN = 70;
@@ -422,12 +599,13 @@ function tick() {
 
 function render() {
   for (let i = 0; i < links.length; i++) {
-    const l = links[i], e = linkEls[i];
+    const l = links[i], e = l.__el;
     e.setAttribute("x1", l.source.x); e.setAttribute("y1", l.source.y);
     e.setAttribute("x2", l.target.x); e.setAttribute("y2", l.target.y);
   }
   for (let i = 0; i < nodes.length; i++) {
-    nodeEls[i].setAttribute("transform", `translate(${nodes[i].x},${nodes[i].y})`);
+    const n = nodes[i];
+    n.__g.setAttribute("transform", `translate(${n.x},${n.y})`);
   }
 }
 
@@ -459,19 +637,16 @@ function bindDrag(el, n) {
   });
 }
 
+function bindClick(el, n) {
+  el.addEventListener("click", ev => {
+    ev.stopPropagation();
+    pin(n);
+  });
+}
+
 function bindTip(el, n) {
   el.addEventListener("pointerenter", () => {
-    let html;
-    if (n.kind === "ap") {
-      html = "<b>" + esc(n.label) + "</b><br>BSSID: " + esc(n.bssid) +
-        "<br>Canal: " + esc(n.ch) + " . Senal: " + esc(n.pwr) + " dBm" +
-        "<br>Seguridad: " + esc(n.security) +
-        "<br>Clientes: " + n.clients;
-    } else {
-      html = "<b>Cliente</b><br>MAC: " + esc(n.mac) +
-        "<br>Senal: " + esc(n.pwr) + " dBm . Paquetes: " + esc(n.packets);
-    }
-    tip.innerHTML = html;
+    tip.innerHTML = detailHtml(n);
     tip.style.display = "block";
   });
   el.addEventListener("pointermove", e => {
@@ -481,23 +656,23 @@ function bindTip(el, n) {
   el.addEventListener("pointerleave", () => { tip.style.display = "none"; });
 }
 
-function esc(s) {
-  return String(s == null ? "" : s)
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 // Pan arrastrando el fondo.
-let panning = false, panStart = null;
+let panning = false, panStart = null, panMoved = false;
 svg.addEventListener("pointerdown", ev => {
-  panning = true; panStart = { x: ev.clientX - tx, y: ev.clientY - ty };
+  panning = true; panMoved = false; panStart = { x: ev.clientX - tx, y: ev.clientY - ty };
 });
 svg.addEventListener("pointermove", ev => {
   if (!panning) return;
+  panMoved = true;
   tx = ev.clientX - panStart.x; ty = ev.clientY - panStart.y;
   applyTransform();
 });
 svg.addEventListener("pointerup", () => { panning = false; });
 svg.addEventListener("pointerleave", () => { panning = false; });
+svg.addEventListener("click", ev => {
+  // Clic limpio en el fondo (sin arrastrar) cierra el panel de detalle.
+  if (ev.target === svg && !panMoved) unpin();
+});
 
 // Zoom con la rueda hacia el puntero.
 svg.addEventListener("wheel", ev => {
@@ -515,15 +690,29 @@ window.addEventListener("resize", () => {
   width = window.innerWidth; height = window.innerHeight;
 });
 
+// --- Arranque: datos iniciales y, si procede, refresco en vivo -------------
+async function poll() {
+  try {
+    const r = await fetch(LIVE, { cache: "no-store" });
+    const d = await r.json();
+    applyData(d);
+    if (d.scanning) setTimeout(poll, POLL_MS);
+  } catch (e) {
+    setTimeout(poll, POLL_MS * 2);
+  }
+}
+
+applyData(DATA);
 applyTransform();
 requestAnimationFrame(tick);
+if (LIVE) poll();
 </script>
 </body>
 </html>
 """
 
 
-def buildReconHtml(graph: dict) -> str:
+def buildReconHtml(graph: dict, liveEndpoint: str = "") -> str:
     """Genera el HTML autocontenido del grafo interactivo.
 
     Los datos (que incluyen el ESSID, no controlado por la herramienta) se
@@ -532,15 +721,140 @@ def buildReconHtml(graph: dict) -> str:
 
     Args:
         graph: Estructura devuelta por :func:`buildReconGraph`.
+        liveEndpoint: Ruta de la que la pagina leera los datos en vivo (p. ej.
+            ``"/data"``). Si esta vacio (por defecto), el informe es estatico:
+            dibuja el grafo embebido una sola vez y no hace ninguna peticion,
+            por lo que funciona offline desde ``file://``.
 
     Returns:
         El documento HTML completo como cadena.
     """
     payload = dict(graph)
+    payload.setdefault("scanning", False)
     payload["generated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     dataJson = json.dumps(payload, ensure_ascii=False)
     dataJson = dataJson.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
-    return _HTML_TEMPLATE.replace("__RECON_DATA__", dataJson)
+    html = _HTML_TEMPLATE.replace("__RECON_DATA__", dataJson)
+    return html.replace("__LIVE_ENDPOINT__", liveEndpoint)
+
+
+class _LiveState:
+    """Estado compartido del grafo entre el hilo de escaneo y el servidor HTTP.
+
+    El bucle de escaneo publica el grafo actual con :meth:`update` y el handler
+    HTTP lo sirve con :meth:`snapshotJson`. El acceso esta protegido por un
+    cerrojo porque ambos corren en hilos distintos.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._data: dict = {
+            "nodes": [],
+            "links": [],
+            "scanning": True,
+            "elapsed": 0,
+            "generated": "",
+            "savedPath": "",
+        }
+
+    def update(
+        self,
+        graph: dict,
+        scanning: bool,
+        elapsed: float = 0,
+        savedPath: str = "",
+    ) -> None:
+        """Publica el grafo actual para que lo sirva el servidor en vivo.
+
+        Args:
+            graph: Grafo devuelto por :func:`buildReconGraph`.
+            scanning: ``True`` mientras el escaneo sigue en marcha.
+            elapsed: Segundos transcurridos desde el inicio del escaneo.
+            savedPath: Ruta del informe estatico guardado (solo al finalizar).
+        """
+        snapshot = {
+            "nodes": graph.get("nodes", []),
+            "links": graph.get("links", []),
+            "scanning": scanning,
+            "elapsed": round(elapsed),
+            "generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "savedPath": savedPath,
+        }
+        with self._lock:
+            self._data = snapshot
+
+    def snapshotJson(self) -> str:
+        """Devuelve el estado actual serializado a JSON (para la ruta /data)."""
+        with self._lock:
+            return json.dumps(self._data, ensure_ascii=False)
+
+
+def _makeHandler(liveState: _LiveState, htmlBytes: bytes):
+    """Crea el handler HTTP que sirve la pagina y los datos en vivo.
+
+    Se usa una factoria (en vez de atributos globales) para inyectar el estado
+    compartido y el HTML ya renderizado en el handler sin acoplarlo a variables
+    de modulo.
+
+    Args:
+        liveState: Estado compartido del grafo.
+        htmlBytes: Pagina HTML (en modo vivo) ya codificada en UTF-8.
+
+    Returns:
+        La clase handler lista para :class:`ThreadingHTTPServer`.
+    """
+
+    class _ReconHandler(BaseHTTPRequestHandler):
+        def log_message(self, *args) -> None:  # noqa: D401
+            # Silencia el log de acceso a stdout para no ensuciar la consola del
+            # escaneo en vivo.
+            pass
+
+        def _send(self, body: bytes, ctype: str) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802 (nombre impuesto por BaseHTTPRequestHandler)
+            path = self.path.split("?", 1)[0]
+            if path in ("/", "/index.html"):
+                self._send(htmlBytes, "text/html; charset=utf-8")
+            elif path == "/data":
+                body = liveState.snapshotJson().encode("utf-8")
+                self._send(body, "application/json; charset=utf-8")
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+    return _ReconHandler
+
+
+def _startLiveServer(liveState: _LiveState, htmlBytes: bytes):
+    """Arranca el servidor HTTP local del mapa en vivo en un hilo daemon.
+
+    El servidor se ata solo a ``127.0.0.1`` (no se expone a la red) en un puerto
+    efimero asignado por el sistema.
+
+    Args:
+        liveState: Estado compartido del grafo.
+        htmlBytes: Pagina HTML (en modo vivo) ya codificada en UTF-8.
+
+    Returns:
+        Una tupla ``(server, port)``, o ``(None, 0)`` si no se pudo arrancar.
+    """
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _makeHandler(liveState, htmlBytes))
+    except Exception as e:
+        announce(f"No se pudo iniciar el servidor del mapa en vivo: {e}", level="WARN")
+        return None, 0
+
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, port
 
 
 def _renderLiveScan(networks: list, stations: list, elapsed: float) -> None:
@@ -605,7 +919,7 @@ def _stopAirodump(proc: subprocess.Popen) -> None:
             pass
 
 
-def _liveScan(iface: str) -> Optional[str]:
+def _liveScan(iface: str, onRefresh: Optional[Callable[[list, list, float], None]] = None) -> Optional[str]:
     """Escanea en segundo plano mostrando los resultados en vivo en el menu.
 
     El escaneo no tiene duracion fija: airodump-ng corre hasta que el usuario
@@ -615,6 +929,9 @@ def _liveScan(iface: str) -> Optional[str]:
 
     Args:
         iface: Interfaz en modo monitor, ya validada.
+        onRefresh: Callback opcional invocado en cada refresco con
+            ``(networks, stations, elapsed)``; se usa para publicar el grafo en
+            el servidor del mapa en vivo. Sus errores no interrumpen el escaneo.
 
     Returns:
         Ruta del CSV generado, o ``None`` si no se pudo generar.
@@ -660,7 +977,14 @@ def _liveScan(iface: str) -> Optional[str]:
                 # Lectura a medias mientras airodump reescribe el CSV: se ignora
                 # este ciclo y se reintenta en el siguiente refresco.
                 pass
-            _renderLiveScan(networks, stations, time.time() - start)
+            elapsed = time.time() - start
+            _renderLiveScan(networks, stations, elapsed)
+            if onRefresh is not None:
+                try:
+                    onRefresh(networks, stations, elapsed)
+                except Exception:
+                    # Publicar el estado en vivo nunca debe tumbar el escaneo.
+                    pass
     except KeyboardInterrupt:
         # Ctrl+C es el modo normal de terminar el escaneo, no un error.
         pass
@@ -743,11 +1067,14 @@ def _revealHiddenNetworks(networks: list, iface: str, deauthCount: str) -> None:
 
 
 def reconMap() -> None:
-    """Escanea redes y clientes y abre un grafo interactivo con el resultado.
+    """Escanea redes y clientes y abre un grafo interactivo que se actualiza en vivo.
 
-    Escanea en vivo (hasta que el usuario pulsa Ctrl+C) mostrando las redes y
-    los clientes segun aparecen, construye el grafo, guarda el informe HTML en
-    ``captures/`` y lo abre en el navegador. No requiere objetivo seleccionado.
+    Abre el mapa en el navegador al empezar y, mientras airodump-ng escanea
+    (hasta que el usuario pulsa Ctrl+C), va mostrando las redes y los clientes
+    segun aparecen tanto en la consola como en el grafo del navegador, que lee
+    los datos de un pequeno servidor HTTP local atado a ``127.0.0.1``. Al parar,
+    guarda ademas el informe HTML estatico en ``captures/``. No requiere
+    objetivo seleccionado.
 
     Ofrece dos modos: el normal solo escanea de forma pasiva; el avanzado, tras
     el escaneo, revela las redes ocultas deautenticando a sus clientes para
@@ -775,13 +1102,42 @@ def reconMap() -> None:
         raw = input(f"Paquetes deauth por rafaga [{DEAUTH_COUNT_DEFAULT}]: ").strip()
         deauthCount = normalizeDeauthCount(raw)
 
-    csvFile = _liveScan(iface)
+    # Mapa en vivo: solo tiene sentido con entorno grafico. Si no hay GUI o el
+    # servidor no arranca, se cae al modo clasico (informe estatico al final).
+    hasGui = _hasGui()
+    liveState = None
+    server = None
+    liveUrl = ""
+    if hasGui:
+        liveState = _LiveState()
+        htmlBytes = buildReconHtml({"nodes": [], "links": []}, liveEndpoint="/data").encode("utf-8")
+        server, port = _startLiveServer(liveState, htmlBytes)
+        if server:
+            liveUrl = f"http://127.0.0.1:{port}/"
+            try:
+                webbrowser.open(liveUrl)
+                announce(f"Mapa en vivo abierto: {liveUrl}", level="OK", say=False)
+            except Exception as e:
+                print(f"{GRAY}No se pudo abrir el navegador automaticamente: {e}{RESET}")
+                print(f"{GRAY}Abre manualmente el mapa en vivo: {liveUrl}{RESET}")
+
+    def _publish(networks: list, stations: list, elapsed: float) -> None:
+        if liveState is not None:
+            liveState.update(buildReconGraph(networks, stations), scanning=True, elapsed=elapsed)
+
+    csvFile = _liveScan(iface, onRefresh=_publish)
     if not csvFile:
+        if server:
+            server.shutdown()
+            server.server_close()
         return
 
     networks, stations = _parseReconCsv(csvFile)
     if not networks:
         announce("No se encontraron redes (o el CSV estaba vacio).", level="WARN")
+        if server:
+            server.shutdown()
+            server.server_close()
         return
 
     if mode == "advanced":
@@ -804,11 +1160,30 @@ def reconMap() -> None:
         outFile.write_text(buildReconHtml(graph), encoding="utf-8")
     except Exception as e:
         announce(f"No se pudo escribir el informe: {e}", level="ERROR")
+        if server:
+            server.shutdown()
+            server.server_close()
         return
 
     announce(f"Mapa generado: {outFile}", level="OK", say=False)
 
-    if _hasGui():
+    # Publica el estado final en el mapa en vivo (marca el escaneo como
+    # terminado y anade la ruta del informe guardado) y deja el servidor activo
+    # hasta que el usuario decide cerrarlo, para que pueda seguir explorando el
+    # grafo en el navegador.
+    if server and liveState is not None:
+        liveState.update(graph, scanning=False, savedPath=str(outFile))
+        print(f"\n{GRAY}Mapa en vivo: {liveUrl}{RESET}")
+        print(f"{GRAY}Informe guardado: {outFile}{RESET}")
+        try:
+            input(f"{GRAY}Pulsa ENTER para cerrar el servidor del mapa y volver al menu...{RESET}")
+        except (EOFError, KeyboardInterrupt):
+            pass
+        server.shutdown()
+        server.server_close()
+        return
+
+    if hasGui:
         try:
             webbrowser.open(outFile.as_uri())
         except Exception as e:

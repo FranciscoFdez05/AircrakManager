@@ -491,23 +491,44 @@ def _isDebianLike() -> bool:
     return False
 
 
-def _aptInstall(packages: Iterable[str]) -> bool:
+def _aptInstall(packages: Iterable[str]) -> list[str]:
+    """Instala paquetes con apt-get, uno a uno para aislar los fallos.
+
+    Instalar todos los paquetes en un unico comando hace que apt aborte la
+    transaccion completa cuando uno no existe en los repositorios (por
+    ejemplo hostapd-wpe o asleap, que suelen venir solo en Kali), dejando
+    sin instalar incluso los paquetes que si estaban disponibles. Al
+    instalarlos por separado, un paquete no disponible no impide instalar
+    el resto.
+
+    Args:
+        packages: Paquetes apt a instalar.
+
+    Returns:
+        Lista de paquetes que no se pudieron instalar. Vacia si todos se
+        instalaron. Si no hay apt-get disponible, devuelve todos los
+        paquetes como fallidos.
+    """
     pkgs = [p for p in packages if p]
     if not pkgs:
-        return True
+        return []
 
     if not toolInstalled("apt-get"):
         announce("No se encontro apt-get; no puedo instalar automaticamente.", level="WARN")
-        return False
+        return pkgs
 
     announce("Instalando dependencias con apt-get...", level="INFO", say=False)
+    failed: list[str] = []
     try:
         subprocess.run(["apt-get", "update"], check=False)
-        res = subprocess.run(["apt-get", "install", "-y"] + pkgs, check=False)
-        return res.returncode == 0
+        for pkg in pkgs:
+            res = subprocess.run(["apt-get", "install", "-y", pkg], check=False)
+            if res.returncode != 0:
+                failed.append(pkg)
     except Exception as e:
         announce(f"Fallo ejecutando apt-get: {e}", level="ERROR")
-        return False
+        return pkgs
+    return failed
 
 
 def startupDependencyCheck(interactive: bool = True):
@@ -558,14 +579,23 @@ def startupDependencyCheck(interactive: bool = True):
         announce("Instalacion omitida por el usuario.", level="INFO", say=False)
         return
 
-    ok = _aptInstall(packages)
-    if ok:
+    failed = _aptInstall(packages)
+    if not failed:
         announce("Instalacion finalizada. Re-chequeando dependencias...", level="OK", say=False)
     else:
-        announce("La instalacion no termino correctamente. Revisa la salida de apt-get.", level="ERROR")
+        announce(
+            "Estos paquetes no se pudieron instalar: " + ", ".join(failed),
+            level="WARN",
+        )
+        # hostapd-wpe y asleap no estan en los repos estandar de Ubuntu/Debian.
+        notInRepos = [p for p in failed if p in ("hostapd-wpe", "asleap")]
+        if notInRepos:
+            print(f"{GRAY}    {', '.join(notInRepos)} no suele estar en los repositorios de Ubuntu/Debian;{RESET}")
+            print(f"{GRAY}    se instala desde Kali Linux o compilandolo manualmente (ver README).{RESET}")
 
     time.sleep(1)
     showDependencyPanel()
+    input(f"\n{GRAY}Pulsa Enter para continuar...{RESET}")
 
 
 def testInjection(iface: str):

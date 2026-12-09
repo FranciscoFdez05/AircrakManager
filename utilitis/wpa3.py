@@ -418,7 +418,7 @@ def _downgradeTransition(target: dict) -> None:
         res = runCommand(["aircrack-ng", capFile], timeout=30, quiet=True)
         if res is not None and ("1 handshake" in res.stdout or "handshake)" in res.stdout):
             print(f"{GREEN}[+] Handshake WPA2 capturado en el downgrade:{RESET} {capFile}")
-            print(f"{GRAY}    Crackealo con la opcion 14 (aircrack-ng / hashcat).{RESET}")
+            print(f"{GRAY}    Crackealo con la opcion 18 (aircrack-ng / hashcat).{RESET}")
         else:
             print(f"{YELLOW}[!] No se detecto handshake WPA2 en la captura.{RESET}")
             print(f"{GRAY}    Lo normal si no habia clientes en modo transicion dispuestos a degradarse.{RESET}")

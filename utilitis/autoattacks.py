@@ -161,7 +161,7 @@ def autoHandshakeCrack(target: Optional[dict]) -> None:
     if not wordlist:
         announce(
             "No se encontro ningun diccionario por defecto. Captura guardada; "
-            "crackeala con la opcion 14 indicando una ruta.",
+            "crackeala con la opcion 18 indicando una ruta.",
             level="WARN",
         )
         input("\nENTER para volver al menu...")
@@ -248,7 +248,7 @@ def autoPmkidCrack(target: Optional[dict]) -> None:
     if not wordlist:
         announce(
             "No se encontro ningun diccionario por defecto. Hash guardado; "
-            "crackealo con la opcion 14.",
+            "crackealo con la opcion 18.",
             level="WARN",
         )
         input("\nENTER para volver al menu...")
@@ -354,7 +354,7 @@ def autoMitmArp() -> None:
             level="WARN",
         )
 
-    print(f"{GRAY}[*] Recuerda desactivar el reenvio IP al terminar (menu 24, opcion 5).{RESET}")
+    print(f"{GRAY}[*] Recuerda desactivar el reenvio IP al terminar (menu 17, opcion 5).{RESET}")
     command = f"arpspoof -i {iface} -t {targetIp} -r {gatewayIp}"
     launchSpoof(
         "Auto MITM ARP (bidireccional)", "auto-arpspoof-mitm", command,

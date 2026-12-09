@@ -87,6 +87,33 @@ def visibleLen(text):
     return len(_ansiRe.sub("", text))
 
 
+def menuOption(num, text):
+    """Formatea una linea de opcion con el numero resaltado.
+
+    El numero se imprime en cian brillante para que destaque sobre el texto de
+    la opcion en la terminal. El alineado de columnas sigue siendo correcto
+    porque renderTwoColumns mide el ancho visible ignorando los codigos ANSI.
+
+    Args:
+        num: Numero de la opcion como cadena de dos digitos (ej. "08").
+        text: Descripcion de la opcion.
+
+    Returns:
+        La linea lista para imprimir, con el numero coloreado.
+    """
+    return f"\033[96m{num}.\033[0m {text}"
+
+def menuHeader(text):
+    """Formatea una cabecera de seccion del menu en gris.
+
+    Args:
+        text: Texto de la seccion sin los guiones decorativos.
+
+    Returns:
+        La cabecera lista para imprimir.
+    """
+    return f"\033[90m--- {text} ---\033[0m"
+
 def renderTwoColumns(leftLines, rightLines, gap=3):
     """Imprime dos listas de lineas en dos columnas alineadas.
 
@@ -138,7 +165,7 @@ def main():
         pass
 
     target_nw = None # Variable para guardar la red seleccionada
-    announce('Tip: opcion 22 abre el menu de plugins (defensivo).', level='INFO', say=False)
+    announce('Tip: opcion 29 abre el menu de plugins (defensivo).', level='INFO', say=False)
 
     while True:
         clearScreen()
@@ -182,49 +209,53 @@ def main():
             activeJobs = 0
         jobsLabel = f" \033[92m({activeJobs} activo{'s' if activeJobs != 1 else ''})\033[0m" if activeJobs else ""
 
-        # Menu en dos columnas: izquierda control + ataques a la red,
-        # derecha cracking + utilidades + LAN/automatizados. Se conservan los
-        # numeros de opcion originales para no romper la memoria muscular; solo
-        # cambia la disposicion. Ver renderTwoColumns para el alineado.
+        # Menu en dos columnas. Las opciones estan renumeradas de forma
+        # secuencial por seccion: izquierda agrupa control, reconocimiento y
+        # ataques a la red/cliente; derecha agrupa LAN, cracking, automatizados,
+        # utilidades y gestion. El reparto busca que ambas columnas queden
+        # equilibradas en altura. Ver renderTwoColumns para el alineado y
+        # menuOption/menuHeader para el formato.
         leftColumn = [
-            "00. Exit",
-            "01. Activar modo monitor",
-            "02. Desactivar modo monitor (Managed)",
-            "03. Mostrar redes (Visual)",
-            "\033[90m--- RECONOCIMIENTO ---\033[0m",
-            "04. Explorar redes (Seleccionar objetivo)",
-            "05. Ver usuarios de la red",
-            "28. Mapa de reconocimiento (redes + clientes)",
-            "\033[90m--- ATAQUES A LA RED (requieren objetivo) ---\033[0m",
-            "06. Capturar handshake WPA/WPA2 (deauth + captura)",
-            "07. Ataque PMKID (sin clientes)",
-            "08. Deautenticación masiva (broadcast)",
-            "09. Ataque WPS (Pixie-Dust / bruteforce)",
-            "10. Ataque WEP (fake auth + ARP replay)",
-            "11. Evil Twin / AP falso (portal cautivo o NAT)",
-            "25. Auditoria Enterprise (WPA-Enterprise / EAP)",
-            "27. Auditoria WPA3 (SAE / robustez)",
-            "\033[90m--- ATAQUE A CLIENTE ---\033[0m",
-            "12. Deautenticar cliente específico",
+            menuOption("00", "Exit"),
+            menuOption("01", "Activar modo monitor"),
+            menuOption("02", "Desactivar modo monitor (Managed)"),
+            menuOption("03", "Mostrar redes (Visual)"),
+            menuHeader("RECONOCIMIENTO"),
+            menuOption("04", "Explorar redes (Seleccionar objetivo)"),
+            menuOption("05", "Ver usuarios de la red"),
+            menuOption("06", "Mapa de reconocimiento (redes + clientes)"),
+            menuOption("07", "Escanear redes con WPS (wash)"),
+            menuHeader("ATAQUES A LA RED (requieren objetivo)"),
+            menuOption("08", "Capturar handshake WPA/WPA2 (deauth + captura)"),
+            menuOption("09", "Ataque PMKID (sin clientes)"),
+            menuOption("10", "Deautenticación masiva (broadcast)"),
+            menuOption("11", "Ataque WPS (Pixie-Dust / bruteforce)"),
+            menuOption("12", "Ataque WEP (fake auth + ARP replay)"),
+            menuOption("13", "Evil Twin / AP falso (portal cautivo o NAT)"),
+            menuOption("14", "Auditoria Enterprise (WPA-Enterprise / EAP)"),
+            menuOption("15", "Auditoria WPA3 (SAE / robustez)"),
+            menuHeader("ATAQUE A CLIENTE"),
+            menuOption("16", "Deautenticar cliente específico"),
         ]
         rightColumn = [
-            "\033[90m--- RECONOCIMIENTO / CRACKING ---\033[0m",
-            "13. Escanear redes con WPS (wash)",
-            "14. Crackear captura (aircrack-ng / hashcat)",
-            "\033[90m--- UTILIDADES ---\033[0m",
-            "15. Pruebas de estres (mdk4)",
-            "16. Gestionar capturas",
-            "17. Estado de dependencias",
-            "18. Test de inyección de la interfaz",
-            "19. Diagnostico / precheck del entorno",
-            "20. Analizar captura y generar informe",
-            "21. Recomendaciones de hardening del objetivo",
-            "29. Buscar actualizaciones / actualizar",
-            "\033[90m--- ATAQUE A LA LAN (MITM, modo managed) ---\033[0m",
-            "24. ARP spoofing / MITM en la red local",
+            menuHeader("ATAQUE A LA LAN (MITM, modo managed)"),
+            menuOption("17", "ARP spoofing / MITM en la red local"),
+            menuHeader("CRACKING"),
+            menuOption("18", "Crackear captura (aircrack-ng / hashcat)"),
             "\033[95m--- ATAQUES AUTOMATIZADOS (cadenas completas) ---\033[0m",
-            "26. Ataques automatizados (cadenas completas)",
-            f"23. Ver / detener ataques activos{jobsLabel}",
+            menuOption("19", "Ataques automatizados (cadenas completas)"),
+            menuHeader("UTILIDADES"),
+            menuOption("20", "Pruebas de estres (mdk4)"),
+            menuOption("21", "Gestionar capturas"),
+            menuOption("22", "Analizar captura y generar informe"),
+            menuOption("23", "Recomendaciones de hardening del objetivo"),
+            menuOption("24", "Estado de dependencias"),
+            menuOption("25", "Test de inyección de la interfaz"),
+            menuOption("26", "Diagnostico / precheck del entorno"),
+            menuOption("27", "Buscar actualizaciones / actualizar"),
+            menuHeader("GESTION"),
+            menuOption("28", f"Ver / detener ataques activos{jobsLabel}"),
+            menuOption("29", "Plugins (defensivo)"),
         ]
         print("-------------")
         renderTwoColumns(leftColumn, rightColumn)
@@ -277,7 +308,7 @@ def main():
                 logEvent("Iniciando exploración interactiva")
                 target = exploreNetworks()
                 if target:
-                    target_nw = target 
+                    target_nw = target
                     logEvent(f"Objetivo seleccionado: {target['essid']}")
                     try:
                         recommendForNetwork(target_nw)
@@ -294,55 +325,6 @@ def main():
                 showClients(target_nw) # <-- Llamada al nuevo mÃ³dulo
 
         elif option == "6":
-            if requireTarget(target_nw):
-                captureHandshake(target_nw)
-
-        elif option == "7":
-            if requireTarget(target_nw):
-                capturePMKID(target_nw)
-
-        elif option == "8":
-            if requireTarget(target_nw):
-                deauthNetwork(target_nw)
-
-        elif option == "9":
-            if requireTarget(target_nw):
-                attackWPS(target_nw)
-
-        elif option == "10":
-            if requireTarget(target_nw):
-                attackWEP(target_nw)
-
-        elif option == "11":
-            if requireTarget(target_nw):
-                evilTwin(target_nw)
-
-        elif option == "25":
-            if target_nw:
-                enterpriseAttack(target_nw)
-            else:
-                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
-                time.sleep(2)
-
-        elif option == "27":
-            if target_nw:
-                wpa3Audit(target_nw)
-            else:
-                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
-                time.sleep(2)
-
-        elif option == "12":
-            if requireTarget(target_nw):
-                deauthClient(target_nw)
-
-        elif option == "13":
-            if isMonitorActive():
-                scanWPS()
-            else:
-                announce("Activa el modo monitor primero.", level="WARN")
-                time.sleep(2)
-
-        elif option == "28":
             if isMonitorActive():
                 logEvent("Generando mapa de reconocimiento (redes + clientes)")
                 reconMap()
@@ -351,21 +333,87 @@ def main():
                 announce("Activa el modo monitor primero.", level="WARN")
                 time.sleep(2)
 
+        elif option == "7":
+            if isMonitorActive():
+                scanWPS()
+            else:
+                announce("Activa el modo monitor primero.", level="WARN")
+                time.sleep(2)
+
+        elif option == "8":
+            if requireTarget(target_nw):
+                captureHandshake(target_nw)
+
+        elif option == "9":
+            if requireTarget(target_nw):
+                capturePMKID(target_nw)
+
+        elif option == "10":
+            if requireTarget(target_nw):
+                deauthNetwork(target_nw)
+
+        elif option == "11":
+            if requireTarget(target_nw):
+                attackWPS(target_nw)
+
+        elif option == "12":
+            if requireTarget(target_nw):
+                attackWEP(target_nw)
+
+        elif option == "13":
+            if requireTarget(target_nw):
+                evilTwin(target_nw)
+
         elif option == "14":
+            if target_nw:
+                enterpriseAttack(target_nw)
+            else:
+                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
+                time.sleep(2)
+
+        elif option == "15":
+            if target_nw:
+                wpa3Audit(target_nw)
+            else:
+                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
+                time.sleep(2)
+
+        elif option == "16":
+            if requireTarget(target_nw):
+                deauthClient(target_nw)
+
+        elif option == "17":
+            arpSpoofMenu()
+
+        elif option == "18":
             crackCapture()
             input("\nPresiona ENTER para continuar...")
 
-        elif option == "15":
+        elif option == "19":
+            autoAttacksMenu(target_nw)
+
+        elif option == "20":
             stressMenu(target_nw)
 
-        elif option == "16":
+        elif option == "21":
             manageCaptures()
 
-        elif option == "17":
+        elif option == "22":
+            auditCapturesMenu()
+            input("\nPresiona ENTER para continuar...")
+
+        elif option == "23":
+            if target_nw:
+                recommendForNetwork(target_nw)
+            else:
+                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
+            input("\nPresiona ENTER para continuar...")
+
+        elif option == "24":
             showDependencyPanel()
             input("\nPresiona ENTER para continuar...")
 
-        elif option == "18":
+        elif option == "25":
             iface = loadMonitorIface()
             if iface:
                 testInjection(iface)
@@ -373,22 +421,19 @@ def main():
             else:
                 announce("Activa el modo monitor primero.", level="WARN")
                 time.sleep(2)
-        elif option == "19":
+
+        elif option == "26":
             runPrecheck(interactive=True)
             input("\nPresiona ENTER para continuar...")
 
-        elif option == "20":
-            auditCapturesMenu()
+        elif option == "27":
+            updateMenu(__version__)
             input("\nPresiona ENTER para continuar...")
 
-        elif option == "21":
-            if target_nw:
-                recommendForNetwork(target_nw)
-            else:
-                announce("Primero selecciona un objetivo (Opcion 4).", level="WARN")
-            input("\nPresiona ENTER para continuar...")
+        elif option == "28":
+            jobsMenu()
 
-        elif option == '22':
+        elif option == "29":
             ctx = {
                 'target': target_nw,
                 'monitor_iface': loadMonitorIface(),
@@ -396,19 +441,6 @@ def main():
             }
             pluginsMenu(context=ctx)
             input('\nPresiona ENTER para continuar...')
-
-        elif option == "23":
-            jobsMenu()
-
-        elif option == "24":
-            arpSpoofMenu()
-
-        elif option == "26":
-            autoAttacksMenu(target_nw)
-
-        elif option == "29":
-            updateMenu(__version__)
-            input("\nPresiona ENTER para continuar...")
 
         else:
             print("Opción no válida.")
