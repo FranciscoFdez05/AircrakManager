@@ -115,7 +115,7 @@ def menuHeader(text):
     """
     return f"\033[90m--- {text} ---\033[0m"
 
-def renderTwoColumns(leftLines, rightLines, gap=3):
+def renderTwoColumns(leftLines, rightLines, gap=3, pad=0):
     """Imprime dos listas de lineas en dos columnas alineadas.
 
     Rellena la columna izquierda hasta su ancho visible maximo (ignorando los
@@ -126,14 +126,17 @@ def renderTwoColumns(leftLines, rightLines, gap=3):
         leftLines: Lineas de la columna izquierda (pueden incluir ANSI).
         rightLines: Lineas de la columna derecha (pueden incluir ANSI).
         gap: Espacios de separacion entre ambas columnas.
+        pad: Espacios de relleno a la izquierda de cada fila, para centrar el
+            bloque de dos columnas dentro de la terminal.
     """
     leftWidth = max((visibleLen(line) for line in leftLines), default=0)
     rows = max(len(leftLines), len(rightLines))
+    prefix = " " * pad
     for i in range(rows):
         left = leftLines[i] if i < len(leftLines) else ""
         right = rightLines[i] if i < len(rightLines) else ""
         padding = leftWidth - visibleLen(left) + gap
-        print(f"{left}{' ' * padding}{right}".rstrip())
+        print(f"{prefix}{left}{' ' * padding}{right}".rstrip())
 
 def check_sudo():
     # Comprueba si el script tiene privilegios de root, si no, los solicita.
@@ -191,26 +194,7 @@ def main():
 github page : https://github.com/FranciscoFdez05\033[0m"""
         bannerLines = banner.split("\n")
         bannerWidth = max((visibleLen(line) for line in bannerLines), default=0)
-        bannerPad = max((termWidth - bannerWidth) // 2, 0)
-        for line in bannerLines:
-            print(" " * bannerPad + line)
-        print(" " * bannerPad + f"\033[90mv{__version__}\033[0m")
 
-
-        # 1. Mostrar la tarjeta de red (interfaz) seleccionada
-        iface_actual = loadMonitorIface()
-        iface_display = f"\033[93m{iface_actual}\033[0m" if iface_actual else "\033[90mDesconocida\033[0m"
-        print(f"Tarjeta de red seleccionada: {iface_display}")
-
-        # 2. Mostrar si el modo monitor está activado
-        modoMonitor = isMonitorActive()
-        status_str = "\033[92mactivado\033[0m" if modoMonitor else "\033[91mdesactivado\033[0m"
-        print(f"El modo monitor esta {status_str}")
-        
-        # 3. Mostrar red seleccionada si existe (del punto 4)
-        red_display = f"\033[94m{target_nw['essid']}\033[0m [\033[93m{target_nw['bssid']}\033[0m]" if target_nw else "\033[90mNinguna\033[0m"
-        print(f"Red seleccionada: {red_display}\n")
-        
         # Contador de ataques en segundo plano (deauth continuo, etc.).
         try:
             activeJobs = activeJobsCount()
@@ -266,9 +250,43 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
             menuOption("28", f"Ver / detener ataques activos{jobsLabel}"),
             menuOption("29", "Plugins (defensivo)"),
         ]
-        print("-" * termWidth)
-        renderTwoColumns(leftColumn, rightColumn)
-        print("-" * termWidth)
+
+        # El banner, las lineas de estado, los separadores y el menu comparten un
+        # mismo ancho de bloque (el ancho real del contenido) y se centran juntos
+        # en la terminal, en vez de estirarse hasta el borde. Asi la interfaz no
+        # ocupa toda la ventana en pantallas anchas.
+        menuGap = 3
+        leftWidth = max((visibleLen(line) for line in leftColumn), default=0)
+        rightWidth = max((visibleLen(line) for line in rightColumn), default=0)
+        menuWidth = leftWidth + menuGap + rightWidth
+        contentWidth = max(bannerWidth, menuWidth)
+        blockPad = max((termWidth - contentWidth) // 2, 0)
+        blockPrefix = " " * blockPad
+
+        # El banner se centra dentro del ancho de bloque y, con blockPad, el
+        # bloque entero queda centrado en la terminal.
+        bannerPad = blockPad + (contentWidth - bannerWidth) // 2
+        for line in bannerLines:
+            print(" " * bannerPad + line)
+        print(" " * bannerPad + f"\033[90mv{__version__}\033[0m")
+
+        # 1. Mostrar la tarjeta de red (interfaz) seleccionada
+        iface_actual = loadMonitorIface()
+        iface_display = f"\033[93m{iface_actual}\033[0m" if iface_actual else "\033[90mDesconocida\033[0m"
+        print(blockPrefix + f"Tarjeta de red seleccionada: {iface_display}")
+
+        # 2. Mostrar si el modo monitor está activado
+        modoMonitor = isMonitorActive()
+        status_str = "\033[92mactivado\033[0m" if modoMonitor else "\033[91mdesactivado\033[0m"
+        print(blockPrefix + f"El modo monitor esta {status_str}")
+
+        # 3. Mostrar red seleccionada si existe (del punto 4)
+        red_display = f"\033[94m{target_nw['essid']}\033[0m [\033[93m{target_nw['bssid']}\033[0m]" if target_nw else "\033[90mNinguna\033[0m"
+        print(blockPrefix + f"Red seleccionada: {red_display}\n")
+
+        print(blockPrefix + "-" * contentWidth)
+        renderTwoColumns(leftColumn, rightColumn, gap=menuGap, pad=blockPad)
+        print(blockPrefix + "-" * contentWidth)
 
         option = input("\n--> ").strip()
         
