@@ -104,7 +104,7 @@ monitor activo.
 | 3 | Mostrar redes en una terminal externa (visual) |
 | 4 | Explorar redes y seleccionar un objetivo (con fabricante por OUI) |
 | 5 | Ver los clientes conectados a la red seleccionada (con fabricante por OUI) |
-| 28 | Mapa de reconocimiento: redes y clientes asociados en un grafo interactivo (HTML) |
+| 28 | Mapa de reconocimiento: redes y clientes asociados en un grafo interactivo (HTML). Modo normal (pasivo) o avanzado (revela redes ocultas con deauth + captura de reasociación) |
 
 **Ataques a la red** (requieren objetivo)
 

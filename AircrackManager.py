@@ -4,6 +4,7 @@
 __version__ = "1.0.0"
 
 import os
+import re
 import time
 import platform
 import sys
@@ -67,6 +68,44 @@ def requireTarget(target_nw):
 
 def clearScreen():
     os.system("cls" if os.name == "nt" else "clear")
+
+
+# Patron para medir el ancho visible de una cadena ignorando los codigos
+# de color ANSI (de lo contrario el relleno de las columnas quedaria descuadrado).
+_ansiRe = re.compile(r"\033\[[0-9;]*m")
+
+
+def visibleLen(text):
+    """Longitud visible de una cadena, sin contar los codigos de color ANSI.
+
+    Args:
+        text: Cadena que puede incluir secuencias de escape ANSI.
+
+    Returns:
+        Numero de caracteres que realmente ocupan ancho en pantalla.
+    """
+    return len(_ansiRe.sub("", text))
+
+
+def renderTwoColumns(leftLines, rightLines, gap=3):
+    """Imprime dos listas de lineas en dos columnas alineadas.
+
+    Rellena la columna izquierda hasta su ancho visible maximo (ignorando los
+    codigos ANSI) y coloca la derecha a continuacion. Las columnas pueden tener
+    distinta longitud; las filas sobrantes de la mas corta se dejan en blanco.
+
+    Args:
+        leftLines: Lineas de la columna izquierda (pueden incluir ANSI).
+        rightLines: Lineas de la columna derecha (pueden incluir ANSI).
+        gap: Espacios de separacion entre ambas columnas.
+    """
+    leftWidth = max((visibleLen(line) for line in leftLines), default=0)
+    rows = max(len(leftLines), len(rightLines))
+    for i in range(rows):
+        left = leftLines[i] if i < len(leftLines) else ""
+        right = rightLines[i] if i < len(rightLines) else ""
+        padding = leftWidth - visibleLen(left) + gap
+        print(f"{left}{' ' * padding}{right}".rstrip())
 
 def check_sudo():
     # Comprueba si el script tiene privilegios de root, si no, los solicita.
@@ -136,48 +175,59 @@ def main():
         red_display = f"\033[94m{target_nw['essid']}\033[0m [\033[93m{target_nw['bssid']}\033[0m]" if target_nw else "\033[90mNinguna\033[0m"
         print(f"Red seleccionada: {red_display}\n")
         
-        print("00. Exit")
-        print("01. Activar modo monitor")
-        print("02. Desactivar modo monitor (Managed)")
-        print("03. Mostrar redes (Visual)")
-        print("-------------")
-        print("04. Explorar redes (Seleccionar objetivo)")
-        print("05. Ver usuarios de la red")
-        print("28. Mapa de reconocimiento (redes + clientes, grafico interactivo)")
-        print("\033[90m--- ATAQUES A LA RED (requieren objetivo) ---\033[0m")
-        print("06. Capturar handshake WPA/WPA2 (deauth + captura)")
-        print("07. Ataque PMKID (sin clientes)")
-        print("08. Deautenticación masiva (broadcast)")
-        print("09. Ataque WPS (Pixie-Dust / bruteforce)")
-        print("10. Ataque WEP (fake auth + ARP replay)")
-        print("11. Evil Twin / AP falso (portal cautivo o NAT)")
-        print("25. Auditoria Enterprise (WPA-Enterprise / EAP)")
-        print("27. Auditoria WPA3 (SAE / robustez)")
-        print("\033[90m--- ATAQUE A CLIENTE ---\033[0m")
-        print("12. Deautenticar cliente específico")
-        print("\033[90m--- RECONOCIMIENTO / CRACKING ---\033[0m")
-        print("13. Escanear redes con WPS (wash)")
-        print("14. Crackear captura (aircrack-ng / hashcat)")
-        print("\033[90m--- UTILIDADES ---\033[0m")
-        print("15. Pruebas de estres (mdk4)")
-        print("16. Gestionar capturas")
-        print("17. Estado de dependencias")
-        print("18. Test de inyección de la interfaz")
-        print("19. Diagnostico / precheck del entorno")
-        print("20. Analizar captura y generar informe")
-        print("21. Recomendaciones de hardening del objetivo")
-        print("29. Buscar actualizaciones / actualizar")
-        print("\033[90m--- ATAQUE A LA LAN (MITM, requiere modo managed) ---\033[0m")
-        print("24. ARP spoofing / MITM en la red local")
-        print("\033[95m--- ATAQUES AUTOMATIZADOS (cadenas completas) ---\033[0m")
-        print("26. Ataques automatizados (handshake, PMKID, Evil Twin, MITM)")
         # Contador de ataques en segundo plano (deauth continuo, etc.).
         try:
             activeJobs = activeJobsCount()
         except Exception:
             activeJobs = 0
         jobsLabel = f" \033[92m({activeJobs} activo{'s' if activeJobs != 1 else ''})\033[0m" if activeJobs else ""
-        print(f"23. Ver / detener ataques activos{jobsLabel}")
+
+        # Menu en dos columnas: izquierda control + ataques a la red,
+        # derecha cracking + utilidades + LAN/automatizados. Se conservan los
+        # numeros de opcion originales para no romper la memoria muscular; solo
+        # cambia la disposicion. Ver renderTwoColumns para el alineado.
+        leftColumn = [
+            "00. Exit",
+            "01. Activar modo monitor",
+            "02. Desactivar modo monitor (Managed)",
+            "03. Mostrar redes (Visual)",
+            "\033[90m--- RECONOCIMIENTO ---\033[0m",
+            "04. Explorar redes (Seleccionar objetivo)",
+            "05. Ver usuarios de la red",
+            "28. Mapa de reconocimiento (redes + clientes)",
+            "\033[90m--- ATAQUES A LA RED (requieren objetivo) ---\033[0m",
+            "06. Capturar handshake WPA/WPA2 (deauth + captura)",
+            "07. Ataque PMKID (sin clientes)",
+            "08. Deautenticación masiva (broadcast)",
+            "09. Ataque WPS (Pixie-Dust / bruteforce)",
+            "10. Ataque WEP (fake auth + ARP replay)",
+            "11. Evil Twin / AP falso (portal cautivo o NAT)",
+            "25. Auditoria Enterprise (WPA-Enterprise / EAP)",
+            "27. Auditoria WPA3 (SAE / robustez)",
+            "\033[90m--- ATAQUE A CLIENTE ---\033[0m",
+            "12. Deautenticar cliente específico",
+        ]
+        rightColumn = [
+            "\033[90m--- RECONOCIMIENTO / CRACKING ---\033[0m",
+            "13. Escanear redes con WPS (wash)",
+            "14. Crackear captura (aircrack-ng / hashcat)",
+            "\033[90m--- UTILIDADES ---\033[0m",
+            "15. Pruebas de estres (mdk4)",
+            "16. Gestionar capturas",
+            "17. Estado de dependencias",
+            "18. Test de inyección de la interfaz",
+            "19. Diagnostico / precheck del entorno",
+            "20. Analizar captura y generar informe",
+            "21. Recomendaciones de hardening del objetivo",
+            "29. Buscar actualizaciones / actualizar",
+            "\033[90m--- ATAQUE A LA LAN (MITM, modo managed) ---\033[0m",
+            "24. ARP spoofing / MITM en la red local",
+            "\033[95m--- ATAQUES AUTOMATIZADOS (cadenas completas) ---\033[0m",
+            "26. Ataques automatizados (cadenas completas)",
+            f"23. Ver / detener ataques activos{jobsLabel}",
+        ]
+        print("-------------")
+        renderTwoColumns(leftColumn, rightColumn)
         print("-------------")
 
         option = input("\n--> ").strip()

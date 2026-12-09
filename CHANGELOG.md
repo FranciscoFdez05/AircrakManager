@@ -7,7 +7,7 @@ y el versionado se adhiere a [SemVer](https://semver.org/lang/es/).
 
 ## [No publicado]
 
-## [1.0.0] - 2026-12-08
+## [1.0.0] - 2026-12-09
 
 Primera versión estable y etiquetada. Consolida el gestor interactivo de
 auditoría WiFi con sus flujos manuales, los flujos automatizados y las
@@ -32,7 +32,11 @@ auditorías de WPA3 y WPA-Enterprise.
 - Ataques automatizados (opción 26): cadenas completas de handshake + crack,
   PMKID + crack, Evil Twin y MITM ARP.
 - Mapa de reconocimiento (opción 28): grafo force-directed interactivo en HTML
-  autocontenido (sin CDN) que asocia cada red con sus clientes.
+  autocontenido (sin CDN) que asocia cada red con sus clientes. Ofrece un modo
+  avanzado que, tras el escaneo, revela las redes con ESSID oculto
+  deautenticando a sus clientes para forzar la reasociación (`hiddenSsid`);
+  de paso guarda el `.cap`, que puede contener el handshake WPA/WPA2. Técnica
+  disruptiva, solo con autorización expresa.
 - Resolución del fabricante por OUI de la MAC a partir del fichero del IEEE o de
   `aircrack-ng`, con detección de MAC aleatorias (localmente administradas).
 - Cracking de capturas por CPU (`aircrack-ng`) o GPU (`hashcat`, formato 22000).
@@ -42,11 +46,23 @@ auditorías de WPA3 y WPA-Enterprise.
 - Suite de tests con `pytest` sobre las partes deterministas: validadores,
   puntuación y clasificación de seguridad, parseo de CSV de `airodump-ng`,
   resolución de fabricante por OUI, grafo y escapado HTML del mapa de
-  reconocimiento, y generación del `hostapd.conf` de la auditoría WPA3.
+  reconocimiento, revelado de SSID oculto y generación del `hostapd.conf` de la
+  auditoría WPA3.
 - Comprobación de versión y actualización (opción 29): compara la versión local
   (SemVer) con la última release o tag publicado en GitHub y, si el clon es un
   repositorio git, ofrece actualizar con `git pull --ff-only` tras verificar que
   no haya cambios locales sin guardar. Usa solo la biblioteca estándar.
+
+### Cambiado
+
+- Menú principal reorganizado en dos columnas alineadas (teniendo en cuenta el
+  ancho real de los textos con color ANSI), conservando los números de cada
+  opción para no romper la memoria muscular.
+
+### Corregido
+
+- El grafo del mapa de reconocimiento ahora ocupa toda la ventana del navegador
+  (`100vw`/`100vh`) en lugar de quedar colapsado en algunos navegadores.
 
 ### Seguridad
 

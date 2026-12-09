@@ -31,10 +31,13 @@ from utilitis.activeDisable import loadMonitorIface
 from utilitis.common import (
     GRAY,
     GREEN,
+    YELLOW,
     RESET,
     announce,
     capturesPath,
     requireTools,
+    isValidBssid,
+    isValidChannel,
     isValidIface,
 )
 from utilitis.showNetworks import _hasGui, _idx, _waitForFile, _signalKey
@@ -266,7 +269,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   #hud .legend { display: flex; gap: 12px; margin-left: auto; font-size: 12px; flex-wrap: wrap; }
   #hud .legend span { display: inline-flex; align-items: center; gap: 5px; }
   #hud .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-  #graph { position: fixed; inset: 0; }
+  #graph { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
   #tip { position: fixed; pointer-events: none; z-index: 20; display: none;
     background: #161b22; border: 1px solid #30363d; border-radius: 6px;
     padding: 8px 10px; font-size: 12px; max-width: 280px; line-height: 1.5;
@@ -670,13 +673,85 @@ def _liveScan(iface: str) -> Optional[str]:
     return csvFile
 
 
+# Etiqueta con la que _parseReconCsv marca una red sin ESSID (oculta).
+_HIDDEN_LABEL = "(Red Oculta)"
+
+
+def _askReconMode() -> Optional[str]:
+    """Pregunta si el reconocimiento es normal o avanzado (revela ocultas).
+
+    Returns:
+        ``"normal"``, ``"advanced"`` o ``None`` si el usuario cancela.
+    """
+    print(f"\n{GREEN}Modo de reconocimiento{RESET}")
+    print("1. Normal (solo escaneo pasivo, no toca las redes ocultas)")
+    print(f"2. Avanzado {GRAY}(revela redes ocultas: deauth + captura de reasociacion){RESET}")
+    print("0. Cancelar")
+    sel = input("--> ").strip()
+    if sel == "1":
+        return "normal"
+    if sel == "2":
+        return "advanced"
+    return None
+
+
+def _revealHiddenNetworks(networks: list, iface: str, deauthCount: str) -> None:
+    """Revela el ESSID de las redes ocultas del escaneo, actualizandolas en sitio.
+
+    Recorre las redes marcadas como ocultas con un canal fijable y, para cada
+    una, delega en :func:`utilitis.hiddenSsid.revealEssid`. Si lo consigue,
+    sustituye su ``essid`` por el nombre real para que aparezca en el mapa.
+
+    Args:
+        networks: Redes parseadas del escaneo (se modifican en sitio).
+        iface: Interfaz en modo monitor, ya validada.
+        deauthCount: Numero de deauth por rafaga a usar en cada red.
+    """
+    # Import diferido: hiddenSsid depende de recon, asi se evita el ciclo.
+    from utilitis.hiddenSsid import revealEssid
+
+    hidden = [
+        n for n in networks
+        if n.get("essid") == _HIDDEN_LABEL
+        and isValidBssid(n.get("bssid", ""))
+        and isValidChannel(n.get("ch", ""))
+    ]
+    if not hidden:
+        announce("No hay redes ocultas con canal fijable para revelar.", level="INFO", say=False)
+        return
+
+    print(f"\n{YELLOW}[!] AVISO: tecnica disruptiva. Solo con autorizacion expresa.{RESET}")
+    print(f"{GRAY}    Se deautenticara a los clientes de {len(hidden)} red(es) oculta(s)")
+    print(f"    para forzar su reasociacion. Ctrl+C salta la red en curso.{RESET}")
+
+    for i, net in enumerate(hidden, 1):
+        bssid = net["bssid"]
+        ch = net["ch"]
+        print(f"\n{GRAY}[*] Revelando oculta {i}/{len(hidden)}: {bssid} (canal {ch})...{RESET}")
+        essid, capFile, hasHandshake = revealEssid(iface, bssid, ch, deauthCount)
+        if essid:
+            net["essid"] = essid
+            announce(f"Red oculta revelada: {essid} [{bssid}]", level="OK", say=False)
+            if hasHandshake:
+                announce(f"Handshake capturado: {capFile}", level="OK", say=False)
+        else:
+            announce(
+                f"No se pudo revelar {bssid} (requiere clientes asociados).",
+                level="WARN",
+                say=False,
+            )
+
+
 def reconMap() -> None:
     """Escanea redes y clientes y abre un grafo interactivo con el resultado.
 
     Escanea en vivo (hasta que el usuario pulsa Ctrl+C) mostrando las redes y
     los clientes segun aparecen, construye el grafo, guarda el informe HTML en
-    ``captures/`` y lo abre en el navegador. No requiere objetivo seleccionado
-    ni realiza ataques.
+    ``captures/`` y lo abre en el navegador. No requiere objetivo seleccionado.
+
+    Ofrece dos modos: el normal solo escanea de forma pasiva; el avanzado, tras
+    el escaneo, revela las redes ocultas deautenticando a sus clientes para
+    capturar la reasociacion (tecnica disruptiva, solo con autorizacion).
     """
     iface = loadMonitorIface()
     if not iface:
@@ -688,6 +763,18 @@ def reconMap() -> None:
     if not requireTools("airodump-ng"):
         return
 
+    mode = _askReconMode()
+    if mode is None:
+        announce("Reconocimiento cancelado.", level="INFO", say=False)
+        return
+
+    deauthCount = None
+    if mode == "advanced":
+        from utilitis.hiddenSsid import normalizeDeauthCount, DEAUTH_COUNT_DEFAULT
+
+        raw = input(f"Paquetes deauth por rafaga [{DEAUTH_COUNT_DEFAULT}]: ").strip()
+        deauthCount = normalizeDeauthCount(raw)
+
     csvFile = _liveScan(iface)
     if not csvFile:
         return
@@ -696,6 +783,9 @@ def reconMap() -> None:
     if not networks:
         announce("No se encontraron redes (o el CSV estaba vacio).", level="WARN")
         return
+
+    if mode == "advanced":
+        _revealHiddenNetworks(networks, iface, deauthCount)
 
     networks.sort(key=lambda n: _signalKey(n.get("pwr")), reverse=True)
     graph = buildReconGraph(networks, stations)
