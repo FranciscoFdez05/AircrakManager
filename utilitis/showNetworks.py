@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from utilitis.activeDisable import loadMonitorIface
-from utilitis.common import announce, requireTools, terminalAvailable, isValidIface, macVendor
+from utilitis.common import announce, requireTools, terminalAvailable, isValidIface, macVendor, shQuote
 from utilitis.terminal import launchInTerminal
 
 
@@ -239,7 +239,7 @@ def exploreNetworks():
     # Si hay GUI + terminal, usamos el modo "visual".
     proc = None
     if _hasGui() and terminalAvailable():
-        cmd = f"airodump-ng --write {outputBase} --output-format csv {iface}"
+        cmd = f"airodump-ng --write {shQuote(str(outputBase))} --output-format csv {iface}"
         proc = launchInTerminal("Explorar redes", cmd, keepOpen=True)
 
     if proc:

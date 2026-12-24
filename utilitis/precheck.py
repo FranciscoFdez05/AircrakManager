@@ -13,7 +13,6 @@ from __future__ import annotations
 import os
 import platform
 import shutil
-import subprocess
 from datetime import datetime
 from pathlib import Path
 

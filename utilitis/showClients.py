@@ -11,7 +11,7 @@ from pathlib import Path
 from utilitis.activeDisable import loadMonitorIface
 from utilitis.common import (
     RED, RESET, announce, requireTools, terminalAvailable,
-    isValidBssid, isValidChannel, isValidIface, macVendor,
+    isValidBssid, isValidChannel, isValidIface, macVendor, shQuote,
 )
 from utilitis.terminal import launchInTerminal
 
@@ -177,7 +177,7 @@ def scanClients(target):
         cmd = (
             f"airodump-ng --bssid {bssid} "
             f"--channel {channel} "
-            f"--write {tempBase} "
+            f"--write {shQuote(str(tempBase))} "
             f"--output-format csv {iface}"
         )
         proc = launchInTerminal("Mostrar usuarios", cmd, keepOpen=True)

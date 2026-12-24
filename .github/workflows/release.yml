@@ -71,6 +71,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # El tag lleva "v" (vX.Y.Z); el titulo de la release va sin "v".
+          version="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
+            --draft \
+            --title "AircrackManager $version" \
             --notes-file "$RUNNER_TEMP/release_notes.md"

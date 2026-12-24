@@ -1,6 +1,6 @@
 # AircrackManager
 
-**Versión 1.0.0** — historial de cambios en [CHANGELOG.md](CHANGELOG.md).
+**Versión 1.0.1** — historial de cambios en [CHANGELOG.md](CHANGELOG.md).
 
 Gestor interactivo por consola para auditoría de redes WiFi en Linux. Envuelve
 la suite `aircrack-ng` (`airodump-ng`), junto con `iw` e `ip`, en un menú
@@ -248,3 +248,15 @@ Los tests cubren los validadores de entrada y la puntuación de seguridad
   de la interfaz se validan antes de interpolarse en los comandos, y las rutas
   se escapan con `shlex.quote`, para evitar inyección de comandos al ejecutarse
   como root.
+
+## Licencia
+
+Este proyecto se distribuye bajo la **GNU General Public License v3.0**. El
+texto completo está en el archivo [LICENSE](LICENSE).
+
+© 2026 FranciscoFdez05
+
+Este programa es software libre: puedes redistribuirlo y/o modificarlo bajo los
+términos de la GPL v3 publicada por la Free Software Foundation. Se distribuye
+con la esperanza de que sea útil, pero **SIN NINGUNA GARANTÍA**; ni siquiera la
+garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO PARTICULAR.

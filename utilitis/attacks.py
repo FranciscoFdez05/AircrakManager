@@ -2,9 +2,9 @@
 """Ataques sobre la red objetivo: deauth, captura de handshake y PMKID."""
 
 import os
+import re
 import time
 import subprocess
-from pathlib import Path
 
 from utilitis.activeDisable import loadMonitorIface
 from utilitis.terminal import launchInTerminal
@@ -143,8 +143,17 @@ def deauthClient(target):
     input("\nENTER para volver al menu...")
 
 
+_HANDSHAKE_RE = re.compile(r"\(?\s*([1-9]\d*)\s+handshake", re.IGNORECASE)
+
+
 def _handshakePresent(capFile):
-    """Comprueba con aircrack-ng si el .cap contiene un handshake WPA."""
+    """Comprueba con aircrack-ng si el .cap contiene al menos un handshake WPA.
+
+    aircrack-ng lista las redes de la captura con una columna que indica cuantos
+    handshakes se detectaron, con formatos como ``1 handshake`` o
+    ``(2 handshakes)``. Buscamos cualquier recuento mayor que cero en lugar de
+    una cadena fija para no pasar por alto las capturas con varios handshakes.
+    """
     try:
         res = subprocess.run(
             ["aircrack-ng", capFile],
@@ -152,7 +161,7 @@ def _handshakePresent(capFile):
         )
     except Exception:
         return False
-    return "1 handshake" in res.stdout or "handshake)" in res.stdout
+    return bool(_HANDSHAKE_RE.search(res.stdout or ""))
 
 
 def captureHandshake(target):
@@ -180,7 +189,7 @@ def captureHandshake(target):
 
     dumpProc = launchInTerminal(
         "Captura handshake",
-        f"airodump-ng --bssid {bssid} --channel {ch} --write {outBase} {iface}",
+        f"airodump-ng --bssid {bssid} --channel {ch} --write {shQuote(str(outBase))} {iface}",
         keepOpen=True,
     )
     if not dumpProc:
@@ -240,7 +249,7 @@ def capturePMKID(target):
 
     proc = launchInTerminal(
         "Captura PMKID",
-        f"hcxdumptool -i {iface} -w {pcap} --rds=1",
+        f"hcxdumptool -i {iface} -w {shQuote(str(pcap))} --rds=1",
         keepOpen=True,
     )
     if not proc:

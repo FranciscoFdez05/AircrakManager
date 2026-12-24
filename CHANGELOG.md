@@ -7,6 +7,35 @@ y el versionado se adhiere a [SemVer](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+## [1.0.1] - 2026-12-24
+
+Versión de mantenimiento: correcciones de robustez y endurecimiento de la
+construcción de comandos. No hay funciones nuevas ni cambios incompatibles.
+
+### Corregido
+
+- El menú principal ahora acepta las opciones escritas con el cero a la
+  izquierda tal y como se muestran en pantalla: `07` selecciona lo mismo que
+  `7`. Antes solo funcionaba la forma sin ceros y `07` no hacía nada.
+- La lectura de la interfaz en modo monitor (`config/monitorIface.txt`) ya no
+  interrumpe el programa si el fichero no se puede leer: ante un error devuelve
+  «sin interfaz» en lugar de propagar la excepción. El fichero de estado se lee
+  y escribe siempre en UTF-8.
+- La detección del handshake tras la captura (opción 8) reconoce ahora cualquier
+  recuento mayor que cero y los distintos formatos con que `aircrack-ng` lo
+  informa (`1 handshake`, `(2 handshakes)`, columnas sin paréntesis). Antes solo
+  se buscaba el texto fijo `1 handshake`, así que una captura con varios
+  handshakes podía darse por no válida.
+
+### Seguridad
+
+- Las rutas de los ficheros de captura y de las configuraciones generadas
+  (`dnsmasq`, `hostapd`, portal cautivo del Evil Twin, captura WPA3/SAE y
+  downgrade) se escapan con `shlex.quote` antes de pasarlas a `airodump-ng`,
+  `hcxdumptool`, `hostapd` y `dnsmasq`. Antes se interpolaban sin escapar o
+  entre comillas simples puestas a mano, lo que permitía inyección de comandos
+  si la ruta de trabajo contenía caracteres especiales.
+
 ## [1.0.0] - 2026-12-09
 
 Primera versión estable y etiquetada. Consolida el gestor interactivo de
@@ -72,5 +101,6 @@ auditorías de WPA3 y WPA-Enterprise.
 - El ESSID se escapa al generar el informe HTML del mapa de reconocimiento para
   evitar inyección de HTML o ruptura del `<script>`.
 
-[No publicado]: https://github.com/FranciscoFdez05/AircrakManager/compare/v1.0.0...HEAD
+[No publicado]: https://github.com/FranciscoFdez05/AircrakManager/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/FranciscoFdez05/AircrakManager/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/FranciscoFdez05/AircrakManager/releases/tag/v1.0.0

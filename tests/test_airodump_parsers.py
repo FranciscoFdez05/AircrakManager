@@ -8,7 +8,6 @@ en distinto orden segun version), asi que se cubren tanto el caso normal como
 los casos limite que no deben provocar un IndexError ni datos corruptos.
 """
 
-import csv
 from collections import Counter
 
 import pytest

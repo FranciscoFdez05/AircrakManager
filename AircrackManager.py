@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 import os
 import re
@@ -289,7 +289,12 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
         print(blockPrefix + "-" * contentWidth)
 
         option = input("\n--> ").strip()
-        
+        # El menu muestra las opciones con dos digitos (00..29). Normalizamos
+        # las entradas numericas a su forma canonica para que tanto "7" como
+        # "07" (tal y como aparece en pantalla) seleccionen la misma opcion.
+        if option.isdigit():
+            option = str(int(option))
+
         if option == "0":
             # Verificamos si el modo monitor está activo antes de preguntar
             if isMonitorActive(): 

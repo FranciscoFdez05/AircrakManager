@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -34,11 +33,18 @@ def randomizeMac(ifaceName: str):
 
 def saveMonitorIface(ifaceName: str):
     stateFile.parent.mkdir(parents=True, exist_ok=True)
-    stateFile.write_text(ifaceName)
+    stateFile.write_text(ifaceName.strip(), encoding="utf-8")
 
 
 def loadMonitorIface():
-    return stateFile.read_text().strip() if stateFile.exists() else None
+    """Devuelve la interfaz monitor registrada, o None si no hay o falla la lectura."""
+    try:
+        if not stateFile.exists():
+            return None
+        value = stateFile.read_text(encoding="utf-8").strip()
+        return value or None
+    except OSError:
+        return None
 
 
 def getMonitorIfaces():

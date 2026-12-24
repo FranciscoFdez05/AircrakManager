@@ -115,7 +115,7 @@ def autoHandshakeCrack(target: Optional[dict]) -> None:
 
     dumpProc = launchInTerminal(
         "Auto handshake: captura",
-        f"airodump-ng --bssid {bssid} --channel {ch} --write {outBase} {iface}",
+        f"airodump-ng --bssid {bssid} --channel {ch} --write {shQuote(str(outBase))} {iface}",
         keepOpen=True,
     )
     if not dumpProc:
@@ -215,7 +215,7 @@ def autoPmkidCrack(target: Optional[dict]) -> None:
 
     proc = launchInTerminal(
         "Auto PMKID: captura",
-        f"hcxdumptool -i {iface} -w {pcap} --rds=1",
+        f"hcxdumptool -i {iface} -w {shQuote(str(pcap))} --rds=1",
         keepOpen=True,
     )
     if not proc:

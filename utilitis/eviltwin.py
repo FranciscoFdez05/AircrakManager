@@ -23,7 +23,7 @@ from utilitis.activeDisable import loadMonitorIface
 from utilitis.terminal import launchInTerminal
 from utilitis.common import (
     RED, GREEN, YELLOW, GRAY, RESET,
-    capturesPath, requireTools, runCommand,
+    capturesPath, requireTools, runCommand, shQuote,
 )
 from config.logEvent import logEvent
 
@@ -160,7 +160,7 @@ def _pickPortalTemplate():
     print(f"\n{GRAY}Plantillas de portal disponibles:{RESET}")
     for i, t in enumerate(templates, 1):
         print(f"  {i}. {t.name}")
-    sel = input(f"Elige plantilla [1]: ").strip() or "1"
+    sel = input("Elige plantilla [1]: ").strip() or "1"
     if not sel.isdigit() or not (1 <= int(sel) <= len(templates)):
         print(f"{RED}[!] Seleccion invalida.{RESET}")
         return None
@@ -284,7 +284,7 @@ def evilTwin(target):
     # DHCP/DNS
     runCommand(["pkill", "-f", "dnsmasq"], timeout=10, quiet=True)
     launchInTerminal("Evil Twin: dnsmasq",
-                     f"dnsmasq -C '{dnsmasqConf}' -d", keepOpen=True)
+                     f"dnsmasq -C {shQuote(str(dnsmasqConf))} -d", keepOpen=True)
     time.sleep(1)
 
     portalProc = None
@@ -293,13 +293,13 @@ def evilTwin(target):
         portalScript = _writePortal(workDir, essid, credsFile, template)
         portalProc = launchInTerminal(
             "Evil Twin: portal cautivo",
-            f"python3 '{portalScript}'", keepOpen=True)
+            f"python3 {shQuote(str(portalScript))}", keepOpen=True)
         print(f"{GREEN}[+] Portal '{template.name}' activo. Credenciales -> {credsFile}{RESET}")
 
     # AP
     print(f"{GREEN}[+] Levantando AP '{essid}' en canal {channel}...{RESET}")
     launchInTerminal("Evil Twin: hostapd",
-                     f"hostapd '{hostapdConf}'", keepOpen=True)
+                     f"hostapd {shQuote(str(hostapdConf))}", keepOpen=True)
     logEvent(f"Evil Twin levantado: ssid={essid} iface={apIface} captive={captive}")
 
     print(f"\n{GRAY}[*] AP en marcha. Deten y limpia cuando termines.{RESET}")
