@@ -85,9 +85,10 @@ def isValidBssid(value: str) -> bool:
 
 
 def isValidChannel(value: str) -> bool:
-    """Indica si un valor es un canal WiFi plausible (entero 1-196).
+    """Indica si un valor es un canal WiFi plausible (entero 1-233).
 
-    El rango cubre 2.4 GHz, 5 GHz y 6 GHz. airodump-ng puede reportar '-1'
+    El rango cubre 2.4 GHz (1-14), 5 GHz (hasta 177) y 6 GHz / WiFi 6E, cuya
+    numeracion de canales llega hasta 233. airodump-ng puede reportar '-1'
     (desconocido); ese valor se rechaza porque no es un canal fijable.
 
     Args:
@@ -101,7 +102,7 @@ def isValidChannel(value: str) -> bool:
     text = str(value).strip()
     if not text.isdigit():
         return False
-    return 1 <= int(text) <= 196
+    return 1 <= int(text) <= 233
 
 
 def isValidIface(value: str) -> bool:
@@ -394,7 +395,9 @@ REQUIRED_TOOLS = {
     "mdk4": "Pruebas de estres (beacon/DoS)",
     "macchanger": "Randomizar MAC",
     "arpspoof": "ARP spoofing / MITM (LAN)",
-    "tshark": "WPA3 (deteccion de PMF/MFP en beacons)",
+    "tshark": "WPA3 / validacion y deauth (lee beacons y EAPOL)",
+    "cowpatty": "Validacion de handshake completo (opcion 8)",
+    "gpspipe": "Wardriving: posicion GPS via gpsd (opcion 30)",
 }
 
 
@@ -437,8 +440,11 @@ APT_PACKAGE_MAP = {
     "macchanger": "macchanger",
     # MITM en la LAN
     "arpspoof": "dsniff",
-    # WPA3 (deteccion de PMF leyendo beacons)
+    # WPA3 (deteccion de PMF leyendo beacons) y validacion de handshake
     "tshark": "tshark",
+    "cowpatty": "cowpatty",
+    # Wardriving (posicion GPS)
+    "gpspipe": "gpsd-clients",
     # Terminales (solo para abrir ventanas externas tipo airgeddon)
     "xterm": "xterm",
     "gnome-terminal": "gnome-terminal",

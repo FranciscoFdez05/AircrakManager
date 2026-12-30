@@ -76,6 +76,96 @@ def potfile():
     return capturesPath() / "cracked.potfile"
 
 
+def sessionName(hashFile) -> str:
+    """Nombre de sesion hashcat estable y seguro a partir de la captura.
+
+    Un nombre deterministico (derivado del nombre del hash) permite reanudar el
+    crackeo exacto mas tarde con ``--restore``.
+
+    Args:
+        hashFile: Ruta del fichero .22000.
+
+    Returns:
+        Un identificador de sesion sin caracteres problematicos.
+    """
+    stem = Path(hashFile).stem
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", stem)
+    return f"acm_{safe}"
+
+
+def buildHashcatCommand(
+    hashFile,
+    mode: str,
+    *,
+    potfilePath,
+    wordlist=None,
+    rules=None,
+    mask=None,
+    session: str = "",
+    restore: bool = False,
+) -> str:
+    """Construye la linea de comando de hashcat (funcion pura y testeable).
+
+    Centraliza el escapado y el orden de los argumentos para los tres modos de
+    ataque y para la reanudacion de sesiones. No ejecuta nada.
+
+    Args:
+        hashFile: Ruta del hash en formato 22000.
+        mode: "dict", "rules" o "mask".
+        potfilePath: Ruta del potfile persistente.
+        wordlist: Diccionario (modos "dict" y "rules").
+        rules: Fichero de reglas (modo "rules").
+        mask: Mascara (modo "mask").
+        session: Nombre de sesion para poder reanudar; vacio = sin sesion.
+        restore: Si True, genera un comando de reanudacion (``--restore``), que
+            ignora el resto de parametros del ataque.
+
+    Returns:
+        La linea de comando lista para lanzar en un terminal.
+    """
+    parts = ["hashcat", "-m", "22000"]
+    if session:
+        parts += ["--session", shQuote(session)]
+    parts += ["--potfile-path", shQuote(str(potfilePath))]
+
+    if restore:
+        parts.append("--restore")
+        return " ".join(parts)
+
+    hashArg = shQuote(str(hashFile))
+    if mode == "mask":
+        parts += ["-a", "3", hashArg, shQuote(mask or "?d?d?d?d?d?d?d?d")]
+    elif mode == "rules":
+        parts += ["-a", "0", hashArg, shQuote(str(wordlist)), "-r", shQuote(str(rules))]
+    else:
+        parts += ["-a", "0", hashArg, shQuote(str(wordlist))]
+    return " ".join(parts)
+
+
+def listHashcatSessions():
+    """Lista los ficheros .restore de sesiones hashcat reanudables.
+
+    Busca en los directorios habituales de hashcat (el actual y el de datos del
+    usuario).
+
+    Returns:
+        Lista de nombres de sesion (sin extension) encontrados.
+    """
+    candidates = [
+        Path.cwd(),
+        Path.home() / ".local" / "share" / "hashcat" / "sessions",
+        Path.home() / ".hashcat" / "sessions",
+    ]
+    names = set()
+    for d in candidates:
+        try:
+            for f in d.glob("*.restore"):
+                names.add(f.stem)
+        except Exception:
+            continue
+    return sorted(names)
+
+
 def _showCracked():
     """Muestra, via 'hashcat --show', las claves ya recuperadas en el potfile."""
     if not requireTools("hashcat"):
@@ -200,12 +290,13 @@ def _crackHashcat(capFile):
     print("3. Mascara / bruteforce (-a 3)")
     mode = input("Elige [1]: ").strip() or "1"
 
-    # Potfile persistente: permite reanudar y consultar claves ya recuperadas.
-    pot = f"--potfile-path {shQuote(str(potfile()))}"
-    hashArg = shQuote(str(hashFile))
+    # Nombre de sesion deterministico: permite reanudar este crackeo con
+    # --restore si se interrumpe (engine 4 del menu de cracking).
+    session = sessionName(hashFile)
+
     if mode == "3":
         mask = input("Mascara [?d?d?d?d?d?d?d?d]: ").strip() or "?d?d?d?d?d?d?d?d"
-        cmd = f"hashcat -m 22000 -a 3 {pot} {hashArg} {shQuote(mask)}"
+        cmd = buildHashcatCommand(hashFile, "mask", potfilePath=potfile(), mask=mask, session=session)
     else:
         wordlist = _pickWordlist()
         if not wordlist:
@@ -213,15 +304,43 @@ def _crackHashcat(capFile):
         if mode == "2":
             rules = input("Ruta del archivo de reglas [/usr/share/hashcat/rules/best64.rule]: ").strip() \
                 or "/usr/share/hashcat/rules/best64.rule"
-            cmd = f"hashcat -m 22000 -a 0 {pot} {hashArg} {shQuote(str(wordlist))} -r {shQuote(str(rules))}"
+            cmd = buildHashcatCommand(
+                hashFile, "rules", potfilePath=potfile(),
+                wordlist=wordlist, rules=rules, session=session,
+            )
         else:
-            cmd = f"hashcat -m 22000 -a 0 {pot} {hashArg} {shQuote(str(wordlist))}"
+            cmd = buildHashcatCommand(
+                hashFile, "dict", potfilePath=potfile(),
+                wordlist=wordlist, session=session,
+            )
 
-    print(f"{YELLOW}[*] Lanzando hashcat...{RESET}")
+    print(f"{YELLOW}[*] Lanzando hashcat (sesion '{session}')...{RESET}")
     proc = launchInTerminal("Hashcat", cmd, keepOpen=True)
     if not proc:
         return
-    logEvent(f"Cracking (hashcat) de {hashFile.name} modo {mode}")
+    logEvent(f"Cracking (hashcat) de {hashFile.name} modo {mode} sesion {session}")
+    print(f"{GRAY}    Si se interrumpe, reanudalo con la opcion 'Reanudar sesion hashcat'.{RESET}")
+    input("\nENTER para volver al menu (la ventana sigue abierta)...")
+
+
+def _resumeHashcat():
+    """Reanuda una sesion hashcat interrumpida via ``--restore``."""
+    if not requireTools("hashcat"):
+        return
+    sessions = listHashcatSessions()
+    if not sessions:
+        print(f"{YELLOW}[!] No hay sesiones hashcat reanudables (.restore).{RESET}")
+        return
+    print(f"\n{GRAY}Sesiones reanudables:{RESET}")
+    chosen = _pickFromList(sessions, "Elige sesion: ", str)
+    if not chosen:
+        return
+    cmd = buildHashcatCommand("", "dict", potfilePath=potfile(), session=chosen, restore=True)
+    print(f"{YELLOW}[*] Reanudando sesion '{chosen}'...{RESET}")
+    proc = launchInTerminal("Hashcat (restore)", cmd, keepOpen=True)
+    if not proc:
+        return
+    logEvent(f"Reanudando sesion hashcat {chosen}")
     input("\nENTER para volver al menu (la ventana sigue abierta)...")
 
 
@@ -242,9 +361,12 @@ def crackCapture():
     print("1. aircrack-ng (CPU, diccionario)")
     print("2. hashcat (GPU, formato 22000: diccionario/reglas/mascara)")
     print("3. Ver claves ya crackeadas (potfile)")
+    print("4. Reanudar sesion hashcat (--restore)")
     engine = input("Elige [1]: ").strip() or "1"
 
-    if engine == "3":
+    if engine == "4":
+        _resumeHashcat()
+    elif engine == "3":
         _showCracked()
     elif engine == "2":
         _crackHashcat(capFile)

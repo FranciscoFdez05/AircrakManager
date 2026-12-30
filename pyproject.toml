@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aircrackmanager"
+# Mantener en sincronia con AircrackManager.__version__ (el workflow de release
+# valida que el tag coincide con esa variable; esta es la version de empaquetado).
+version = "1.1.0"
+description = "Gestor interactivo por consola para auditoria de redes WiFi en Linux (suite aircrack-ng)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "GPL-3.0-only" }
+authors = [{ name = "FranciscoFdez05" }]
+keywords = ["wifi", "aircrack-ng", "pentesting", "security", "audit"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+# El proyecto usa solo la biblioteca estandar; las dependencias son de SISTEMA
+# (aircrack-ng, iw, iproute2, ...). Ver README.
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/FranciscoFdez05"
+
+[project.optional-dependencies]
+dev = ["pytest==8.3.4", "ruff==0.8.4", "mypy==1.13.0"]
+
+[project.scripts]
+aircrackmanager = "AircrackManager:main"
+
+[tool.setuptools]
+py-modules = ["AircrackManager", "conftest"]
+packages = ["utilitis", "config"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+extend-exclude = ["plugins/portals", "wordlists", "__pycache__"]
+
+[tool.ruff.lint]
+# Conjunto pragmatico: errores de pyflakes/pycodestyle sin reformateos de estilo
+# que obligarian a tocar todo el codigo heredado.
+select = ["E", "F", "W"]
+ignore = [
+    "E501",  # longitud de linea: el menu y el arte ASCII superan el limite a proposito
+    "E741",  # nombres de variable de una letra (l, I) usados puntualmente
+]
+
+[tool.mypy]
+# Comprobacion de tipos acotada a los modulos nuevos, que si estan tipados. El
+# codigo heredado no esta anotado; se ira incorporando progresivamente.
+python_version = "3.9"
+files = [
+    "utilitis/session.py",
+    "utilitis/bands.py",
+    "utilitis/validate.py",
+    "utilitis/defense.py",
+    "utilitis/probes.py",
+    "utilitis/wardriving.py",
+    "utilitis/i18n.py",
+]
+ignore_missing_imports = true
+follow_imports = "silent"
+warn_unused_ignores = true

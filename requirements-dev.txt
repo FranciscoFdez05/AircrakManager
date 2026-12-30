@@ -1,5 +1,9 @@
 # Dependencias solo para desarrollo/testing. No son necesarias en ejecucion.
 #
 #   pip install -r requirements-dev.txt
-#   pytest
+#   pytest        # tests
+#   ruff check .  # linter
+#   mypy          # tipos (modulos nuevos; ver pyproject.toml)
 pytest==8.3.4
+ruff==0.8.4
+mypy==1.13.0

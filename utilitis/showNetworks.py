@@ -10,8 +10,25 @@ from collections import Counter
 from pathlib import Path
 
 from utilitis.activeDisable import loadMonitorIface
+from utilitis.bands import bandMenuOptions, bandScanFlag, channelToBand
 from utilitis.common import announce, requireTools, terminalAvailable, isValidIface, macVendor, shQuote
 from utilitis.terminal import launchInTerminal
+
+
+def _askBand() -> str:
+    """Pregunta la banda a escanear y devuelve el flag de airodump (o "").
+
+    Un flag vacio deja el comportamiento por defecto de airodump-ng (2.4 GHz),
+    de modo que quien no quiera elegir simplemente pulsa ENTER.
+    """
+    print("\nBanda a escanear:")
+    for key, label in bandMenuOptions():
+        print(f"  {key}. {label}")
+    choice = input("Elige [2 = solo 2.4 GHz]: ").strip() or "2"
+    flag = bandScanFlag(choice)
+    if flag:
+        return f" --band {flag}"
+    return ""
 
 
 def showNetworks():
@@ -61,7 +78,7 @@ def _hasGui() -> bool:
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
-def _runTimedAirodump(outputBase: str, iface: str, seconds: int = 15):
+def _runTimedAirodump(outputBase: str, iface: str, seconds: int = 15, band: str = ""):
     """Ejecuta airodump-ng durante N segundos sin terminal externo."""
     cmd = [
         "airodump-ng",
@@ -71,8 +88,10 @@ def _runTimedAirodump(outputBase: str, iface: str, seconds: int = 15):
         outputBase,
         "--output-format",
         "csv",
-        iface,
     ]
+    # band viene como " --band abg"; lo separamos en argumentos sueltos.
+    cmd += band.split()
+    cmd.append(iface)
     announce(f"Escaneando {seconds}s...", level="INFO", say=False)
 
     try:
@@ -236,10 +255,12 @@ def exploreNetworks():
         except Exception:
             pass
 
+    band = _askBand()
+
     # Si hay GUI + terminal, usamos el modo "visual".
     proc = None
     if _hasGui() and terminalAvailable():
-        cmd = f"airodump-ng --write {shQuote(str(outputBase))} --output-format csv {iface}"
+        cmd = f"airodump-ng --write {shQuote(str(outputBase))} --output-format csv{band} {iface}"
         proc = launchInTerminal("Explorar redes", cmd, keepOpen=True)
 
     if proc:
@@ -261,7 +282,7 @@ def exploreNetworks():
         # Modo robusto: escaneo por tiempo en segundo plano.
         raw = input("Tiempo de escaneo en segundos [15]: ").strip()
         seconds = int(raw) if raw.isdigit() and int(raw) > 0 else 15
-        _runTimedAirodump(outputBase, iface, seconds=seconds)
+        _runTimedAirodump(outputBase, iface, seconds=seconds, band=band)
 
     csvFile = f"{outputBase}-01.csv"
     if not _waitForFile(csvFile):
@@ -278,10 +299,10 @@ def exploreNetworks():
     networks.sort(key=lambda n: _signalKey(n.get("pwr")), reverse=True)
 
     print(
-        f"\n{'N.':<4} {'BSSID':<20} {'FABRICANTE':<16} {'CH':<4} {'PWR':<5} "
+        f"\n{'N.':<4} {'BSSID':<20} {'FABRICANTE':<16} {'CH':<4} {'BANDA':<10} {'PWR':<5} "
         f"{'USERS':<6} {'SEC':<18} ESSID"
     )
-    print("-" * 96)
+    print("-" * 104)
 
     for i, net in enumerate(networks, 1):
         users = clientsCount[net["bssid"]]
@@ -293,8 +314,9 @@ def exploreNetworks():
             sec = (sec + " " + net["auth"].strip()).strip()
         sec = (sec[:17] + "…") if len(sec) > 18 else sec
         vendor = macVendor(net["bssid"], maxLen=16) or "-"
+        band = channelToBand(net["ch"])
         print(
-            f"{i:<2}{mark}  {net['bssid']:<20} {vendor:<16} {net['ch']:<4} "
+            f"{i:<2}{mark}  {net['bssid']:<20} {vendor:<16} {net['ch']:<4} {band:<10} "
             f"{net['pwr']:<5} {users:<6} {sec:<18} {net['essid']}"
         )
 

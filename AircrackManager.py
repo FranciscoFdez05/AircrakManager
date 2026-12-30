@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 import os
 import re
@@ -49,6 +49,10 @@ from utilitis.hardening import recommendForNetwork
 from utilitis.plugins import pluginsMenu
 from utilitis.jobs import jobsMenu, activeJobsCount
 from utilitis.updater import updateMenu
+from utilitis.wardriving import wardrivingMenu
+from utilitis.probes import probeHarvestMenu
+from utilitis import session
+from utilitis.i18n import t
 
 # Plugins menu is loaded dynamically from plugins/
 
@@ -102,7 +106,7 @@ def menuOption(num, text):
     Returns:
         La linea lista para imprimir, con el numero coloreado.
     """
-    return f"\033[96m{num}.\033[0m {text}"
+    return f"\033[96m{num}.\033[0m {t(text)}"
 
 def menuHeader(text):
     """Formatea una cabecera de seccion del menu en gris.
@@ -113,7 +117,7 @@ def menuHeader(text):
     Returns:
         La cabecera lista para imprimir.
     """
-    return f"\033[90m--- {text} ---\033[0m"
+    return f"\033[90m--- {t(text)} ---\033[0m"
 
 def renderTwoColumns(leftLines, rightLines, gap=3, pad=0):
     """Imprime dos listas de lineas en dos columnas alineadas.
@@ -246,9 +250,13 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
             menuOption("25", "Test de inyección de la interfaz"),
             menuOption("26", "Diagnostico / precheck del entorno"),
             menuOption("27", "Buscar actualizaciones / actualizar"),
+            menuHeader("WARDRIVING Y DEFENSA"),
+            menuOption("30", "Wardriving / exportar a WiGLE"),
+            menuOption("31", "Recolectar probe requests (PNL)"),
             menuHeader("GESTION"),
             menuOption("28", f"Ver / detener ataques activos{jobsLabel}"),
             menuOption("29", "Plugins (defensivo)"),
+            menuOption("32", "Ver resumen de la sesion"),
         ]
 
         # El banner, las lineas de estado, los separadores y el menu comparten un
@@ -272,17 +280,17 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
 
         # 1. Mostrar la tarjeta de red (interfaz) seleccionada
         iface_actual = loadMonitorIface()
-        iface_display = f"\033[93m{iface_actual}\033[0m" if iface_actual else "\033[90mDesconocida\033[0m"
-        print(blockPrefix + f"Tarjeta de red seleccionada: {iface_display}")
+        iface_display = f"\033[93m{iface_actual}\033[0m" if iface_actual else f"\033[90m{t('Desconocida')}\033[0m"
+        print(blockPrefix + f"{t('Tarjeta de red seleccionada')}: {iface_display}")
 
         # 2. Mostrar si el modo monitor está activado
         modoMonitor = isMonitorActive()
-        status_str = "\033[92mactivado\033[0m" if modoMonitor else "\033[91mdesactivado\033[0m"
-        print(blockPrefix + f"El modo monitor esta {status_str}")
+        status_str = f"\033[92m{t('activado')}\033[0m" if modoMonitor else f"\033[91m{t('desactivado')}\033[0m"
+        print(blockPrefix + f"{t('El modo monitor esta')} {status_str}")
 
         # 3. Mostrar red seleccionada si existe (del punto 4)
-        red_display = f"\033[94m{target_nw['essid']}\033[0m [\033[93m{target_nw['bssid']}\033[0m]" if target_nw else "\033[90mNinguna\033[0m"
-        print(blockPrefix + f"Red seleccionada: {red_display}\n")
+        red_display = f"\033[94m{target_nw['essid']}\033[0m [\033[93m{target_nw['bssid']}\033[0m]" if target_nw else f"\033[90m{t('Ninguna')}\033[0m"
+        print(blockPrefix + f"{t('Red seleccionada')}: {red_display}\n")
 
         print(blockPrefix + "-" * contentWidth)
         renderTwoColumns(leftColumn, rightColumn, gap=menuGap, pad=blockPad)
@@ -297,7 +305,7 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
 
         if option == "0":
             # Verificamos si el modo monitor está activo antes de preguntar
-            if isMonitorActive(): 
+            if isMonitorActive():
                 activeExit = input("¿Deseas desactivar el modo monitor al salir? (s/n): ").strip().lower()
                 if activeExit in ("s", "y"):
                     print("Desactivando y saliendo...")
@@ -305,7 +313,7 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
                         stopMonitor()
                     except Exception:
                         pass
-            
+
             print("Exiting...")
             time.sleep(1)
             clearScreen()
@@ -342,6 +350,12 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
                 if target:
                     target_nw = target
                     logEvent(f"Objetivo seleccionado: {target['essid']}")
+                    session.record(
+                        "target-selected",
+                        essid=target.get("essid"),
+                        bssid=target.get("bssid"),
+                        channel=target.get("ch"),
+                    )
                     try:
                         recommendForNetwork(target_nw)
                     except Exception:
@@ -473,6 +487,26 @@ github page : https://github.com/FranciscoFdez05\033[0m"""
             }
             pluginsMenu(context=ctx)
             input('\nPresiona ENTER para continuar...')
+
+        elif option == "30":
+            if isMonitorActive():
+                wardrivingMenu(__version__)
+                input("\nPresiona ENTER para continuar...")
+            else:
+                announce("Activa el modo monitor primero.", level="WARN")
+                time.sleep(2)
+
+        elif option == "31":
+            if isMonitorActive():
+                probeHarvestMenu()
+                input("\nPresiona ENTER para continuar...")
+            else:
+                announce("Activa el modo monitor primero.", level="WARN")
+                time.sleep(2)
+
+        elif option == "32":
+            session.showSessionSummary()
+            input("\nPresiona ENTER para continuar...")
 
         else:
             print("Opción no válida.")

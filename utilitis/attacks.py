@@ -217,12 +217,28 @@ def captureHandshake(target):
         print(f"{RED}[!] No se genero el archivo de captura.{RESET}")
         return
 
-    if _handshakePresent(capFile):
+    # Validacion reforzada: combina cowpatty/tshark/aircrack-ng para decidir si
+    # el handshake es realmente crackeable, no solo si airodump lo marco.
+    from utilitis.validate import verifyHandshake
+    from utilitis import session
+
+    report = verifyHandshake(capFile, bssid)
+    if report.valid:
         print(f"{GREEN}[+] Handshake capturado y verificado:{RESET} {capFile}")
-        logEvent(f"Handshake capturado para {bssid}: {capFile}")
+        print(f"{GRAY}    {report.summary()}{RESET}")
+        logEvent(f"Handshake capturado para {bssid}: {capFile} ({report.source})")
     else:
         print(f"{YELLOW}[!] No se detecto un handshake valido en {capFile}.{RESET}")
+        print(f"{GRAY}    {report.summary()}{RESET}")
         print(f"{GRAY}    Intentalo de nuevo cuando haya clientes conectados.{RESET}")
+    session.record(
+        "handshake-capture",
+        bssid=bssid,
+        essid=target.get("essid"),
+        valid=report.valid,
+        source=report.source,
+        file=capFile,
+    )
     input("\nENTER para volver al menu...")
 
 
@@ -267,6 +283,8 @@ def capturePMKID(target):
         return
 
     logEvent(f"Captura PMKID para {bssid}: {pcap}")
+    from utilitis import session
+    session.record("pmkid-capture", bssid=bssid, essid=target.get("essid"), file=str(pcap))
 
     # Conversion opcional al formato hashcat 22000
     from shutil import which

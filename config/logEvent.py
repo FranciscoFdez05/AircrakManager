@@ -33,6 +33,12 @@ LEVELS = {
 # Solo se registran eventos con prioridad >= a este umbral.
 minLevel = "DEBUG"
 
+# Rotacion por tamaño: cuando el log supera maxBytes se renombra a .1, .2, ...
+# conservando backupCount copias. Evita que monitorLog.txt crezca sin limite en
+# auditorias largas, sin depender de logrotate ni de logging.handlers.
+maxBytes = 1_000_000  # 1 MB
+backupCount = 3
+
 # Colores ANSI por nivel (para la salida por consola).
 _COLORS = {
     "DEBUG": "\033[90m",   # gris
@@ -66,6 +72,30 @@ def setMinLevel(level: str):
         minLevel = level
 
 
+def _rotateIfNeeded(logFile: Path):
+    """Rota el fichero de log si supera maxBytes, conservando backupCount copias.
+
+    El fichero actual pasa a .1, el .1 a .2, etc., y se descarta el mas antiguo.
+    Nunca lanza: un fallo de rotacion no debe impedir registrar el evento.
+    """
+    if maxBytes is None or maxBytes <= 0:
+        return
+    try:
+        if not logFile.exists() or logFile.stat().st_size < maxBytes:
+            return
+        # Elimina la copia mas antigua y desplaza el resto.
+        oldest = logFile.with_name(f"{logFile.name}.{backupCount}")
+        if oldest.exists():
+            oldest.unlink()
+        for i in range(backupCount - 1, 0, -1):
+            src = logFile.with_name(f"{logFile.name}.{i}")
+            if src.exists():
+                src.rename(logFile.with_name(f"{logFile.name}.{i + 1}"))
+        logFile.rename(logFile.with_name(f"{logFile.name}.1"))
+    except Exception:
+        pass
+
+
 # --- Nucleo ----------------------------------------------------------------
 
 def logEvent(eventMsg: str, level: str = "INFO"):
@@ -86,6 +116,7 @@ def logEvent(eventMsg: str, level: str = "INFO"):
 
     try:
         currentLogFile.parent.mkdir(parents=True, exist_ok=True)
+        _rotateIfNeeded(currentLogFile)
         with open(currentLogFile, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except Exception:

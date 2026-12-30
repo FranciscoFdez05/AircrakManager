@@ -52,12 +52,13 @@ def testIsValidMacRechazaMacsInvalidasEInyeccion(value):
     assert isValidBssid(value) is False
 
 
-@pytest.mark.parametrize("value", ["1", "6", "11", "36", "100", "196", "  11 "])
+@pytest.mark.parametrize("value", ["1", "6", "11", "36", "100", "196", "197", "233", "  11 "])
 def testIsValidChannelAceptaCanalesEnRango(value):
+    # El rango llega a 233 para cubrir la banda de 6 GHz (WiFi 6E).
     assert isValidChannel(value) is True
 
 
-@pytest.mark.parametrize("value", ["0", "-1", "197", "abc", "", None, "6; ls", "11 && id"])
+@pytest.mark.parametrize("value", ["0", "-1", "234", "999", "abc", "", None, "6; ls", "11 && id"])
 def testIsValidChannelRechazaFueraDeRangoYNoNumericos(value):
     assert isValidChannel(value) is False
 

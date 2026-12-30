@@ -13,11 +13,14 @@
 #   - mdk4 (pruebas de estres)
 #   - macchanger (MAC aleatoria)
 #   - hashcat (cracking por GPU)
+#   - cowpatty (validacion de handshake completo, opcion 8) [opcional]
+#   - tshark (validacion EAPOL, deauth flood detector, WPA3) [opcional]
+#   - gpsd + gpspipe (wardriving con posicion GPS, opcion 30) [opcional]
 #   - Un emulador de terminal: gnome-terminal, mate-terminal,
 #     xfce4-terminal o x-terminal-emulator
 #
 # En Debian/Ubuntu/Kali:
 #   sudo apt install aircrack-ng iw iproute2 hcxdumptool hcxtools \
 #                    reaver bully hostapd hostapd-wpe dnsmasq mdk4 \
-#                    macchanger hashcat asleap
+#                    macchanger hashcat asleap cowpatty tshark gpsd-clients
 

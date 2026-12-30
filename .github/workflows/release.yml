@@ -64,7 +64,16 @@ jobs:
           notes = match.group(1).strip() if match else ""
           if not notes:
               notes = f"Release {version}."
-          sys.stdout.write(notes + "\n")
+          # GitHub respeta los saltos de linea en las releases: se une cada punto.
+          notes = re.sub(r"\n +(?![-*\s])", " ", notes)
+          # La seccion de instalacion solo va en la release, no en el CHANGELOG.
+          install = f"""### Instalación
+
+          - Requiere Linux, Python 3.9 o superior y `aircrack-ng`, `iw` e `iproute2`. No hay instalador: basta con el código fuente.
+          - Con git (permite actualizar desde la opción 27): `git clone https://github.com/FranciscoFdez05/AircrakManager.git`. Sin git, descarga **Source code (tar.gz)** de esta página y descomprímelo.
+          - Dentro de la carpeta, ejecuta `sudo python3 AircrackManager.py`.
+          """
+          sys.stdout.write(notes + "\n\n" + install)
           PY
 
       - name: Crear release en GitHub

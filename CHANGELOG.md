@@ -5,7 +5,48 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado se adhiere a [SemVer](https://semver.org/lang/es/).
 
-## [No publicado]
+## [1.1.0] - 2026-12-30
+
+### Cambiado
+
+- La captura de handshake (opción 8) valida mejor el resultado. Prueba primero
+  con `cowpatty`, después busca con `tshark` una pareja de mensajes EAPOL que
+  sirva para crackear y, por último, recurre a `aircrack-ng`; al terminar indica
+  qué herramienta ha dado el veredicto. Antes solo se miraba `aircrack-ng`.
+  `cowpatty` y `tshark` son opcionales: si faltan, se usa lo que haya instalado.
+- Al explorar redes (opción 4) se pregunta qué banda escanear: 2.4 GHz, 5 GHz o
+  ambas. Antes solo se escaneaba 2.4 GHz, que sigue siendo lo que se usa al
+  pulsar ENTER. El listado incluye una columna con la banda de cada red.
+- Se aceptan como objetivo canales hasta el 233, la numeración de 6 GHz
+  (WiFi 6E). Antes el límite era el 196. El escaneo no recorre la banda de 6 GHz.
+- El registro `config/monitorLog.txt` rota al superar 1 MB y conserva 3 copias.
+  Antes crecía sin límite.
+- El panel de dependencias incluye `cowpatty` y `gpspipe`, ambos opcionales.
+
+### Añadido
+
+- Wardriving (opción 30): escanea las redes del entorno y las exporta a
+  `captures/wardriving_*.wigle.csv`, en el formato de wigle.net. Con un GPS
+  conectado a través de `gpsd`, cada red lleva las coordenadas del lugar donde se
+  vio por primera vez; sin GPS, las coordenadas quedan en blanco.
+- Recolección de probe requests (opción 31): escucha, sin transmitir, qué redes
+  buscan los dispositivos cercanos y las agrupa por red y por cliente. Guarda el
+  resultado en `captures/probes.csv` y `captures/probes.json`.
+- Resumen de la sesión (opción 32): el objetivo elegido, las capturas de
+  handshake y PMKID, el wardriving y la recolección de probes quedan anotados
+  con su hora en `captures/session_*.json`.
+- Plugin «Rogue AP / Evil Twin detector» (opción 29): avisa cuando un mismo
+  nombre de red aparece con varios BSSID, y señala si además cambian el
+  fabricante o el cifrado. Si hay un objetivo seleccionado, su BSSID se toma como
+  el legítimo. Solo observa, no ataca.
+- Plugin «Deauth flood detector» (opción 29): escucha con `tshark` y avisa de
+  ráfagas de tramas de deautenticación, indicando qué dirección las emite. Solo
+  observa, no ataca.
+- Los crackeos con hashcat (opción 18) se lanzan con un nombre de sesión y, si se
+  interrumpen, se pueden retomar con la nueva entrada «Reanudar sesion hashcat».
+- Menú en inglés al arrancar con `AIRCRACK_LANG=en`. La traducción es parcial: lo
+  que aún no está traducido aparece en español.
+- README en inglés y documentación técnica completa en español y en inglés.
 
 ## [1.0.1] - 2026-12-24
 
@@ -101,6 +142,5 @@ auditorías de WPA3 y WPA-Enterprise.
 - El ESSID se escapa al generar el informe HTML del mapa de reconocimiento para
   evitar inyección de HTML o ruptura del `<script>`.
 
-[No publicado]: https://github.com/FranciscoFdez05/AircrakManager/compare/v1.0.1...HEAD
-[1.0.1]: https://github.com/FranciscoFdez05/AircrakManager/compare/v1.0.0...v1.0.1
-[1.0.0]: https://github.com/FranciscoFdez05/AircrakManager/releases/tag/v1.0.0
+[1.1.0]: https://github.com/FranciscoFdez05/AircrakManager/compare/v1.0.1...v1.1.0
+[1.0.1]: https://github.com/FranciscoFdez05/AircrakManager/releases/tag/v1.0.1
